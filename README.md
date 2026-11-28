@@ -1,9 +1,10 @@
 # io-plugin-s3
 
-[![version](https://img.shields.io/github/v/release/flowscripter/io-plugin-s3?sort=semver)](https://github.com/flowscripter/io-plugin-s3/releases)
-[![build](https://img.shields.io/github/actions/workflow/status/flowscripter/io-plugin-s3/release-bun-library.yml)](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml)
-[![docs](https://img.shields.io/badge/docs-API-blue)](https://flowscripter.github.io/io-plugin-s3/index.html)
-[![license: MIT](https://img.shields.io/github/license/flowscripter/io-plugin-s3)](https://github.com/flowscripter/io-plugin-s3/blob/main/LICENSE)
+[![version](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/version.svg)](https://github.com/flowscripter/io-plugin-s3/releases)
+[![build](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml/badge.svg?branch=main)](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml)
+[![coverage](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/coverage.svg)](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml?query=branch%3Amain)
+[![docs](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/docs.svg)](https://flowscripter.github.io/io-plugin-s3/index.html)
+[![license](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/license.svg)](https://github.com/flowscripter/io-plugin-s3/blob/main/LICENSE)
 
 > Amazon S3 source/sink plugin for
 > [pluggable-io-framework](https://github.com/flowscripter/pluggable-io-framework),
