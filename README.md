@@ -1,8 +1,8 @@
 # io-plugin-s3
 
 [![version](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/version.svg)](https://github.com/flowscripter/io-plugin-s3/releases)
-[![build](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml/badge.svg?branch=main)](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml)
-[![coverage](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/coverage.svg)](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml?query=branch%3Amain)
+[![build](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml/badge.svg?branch=main)](https://github.com/flowscripter/io-plugin-s3/actions/workflows/release-bun-library.yml?query=branch%3Amain+is%3Asuccess)
+[![coverage](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/coverage.svg)](https://github.com/flowscripter/io-plugin-s3/blob/badges/coverage.md)
 [![docs](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/docs.svg)](https://flowscripter.github.io/io-plugin-s3/index.html)
 [![license](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/license.svg)](https://github.com/flowscripter/io-plugin-s3/blob/main/LICENSE)
 
