@@ -6,10 +6,7 @@
 [![docs](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/docs.svg)](https://flowscripter.github.io/io-plugin-s3/index.html)
 [![license](https://raw.githubusercontent.com/flowscripter/io-plugin-s3/badges/license.svg)](https://github.com/flowscripter/io-plugin-s3/blob/main/LICENSE)
 
-> Amazon S3 source/sink plugin for
-> [pluggable-io-framework](https://github.com/flowscripter/pluggable-io-framework),
-> loaded via
-> [dynamic-plugin-framework](https://github.com/flowscripter/dynamic-plugin-framework)
+> Amazon S3 source/sink plugin for [pluggable-io-framework](https://github.com/flowscripter/pluggable-io-framework)
 
 ## Key Features
 
