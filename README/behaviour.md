@@ -38,6 +38,22 @@ Incomplete multipart uploads are kept by S3 (and billed) until completed or
 aborted, so a bucket lifecycle rule to abort them after a few days is
 recommended.
 
+## Properties
+
+`setProperties` changes content type and storage class by copying the object
+onto itself with `CopyObject`, then replaces tags with `PutObjectTagging`.
+
+- The copy keeps the object's metadata, its server-side encryption settings
+  (`ServerSideEncryption`, `SSEKMSKeyId`, `BucketKeyEnabled`) and its
+  `Content-Disposition`, `Content-Encoding`, `Content-Language`,
+  `Cache-Control`, `Expires` and `WebsiteRedirectLocation` headers, read with
+  `HeadObject`.
+- The copy is conditional on the ETag from `HeadObject` (`CopySourceIfMatch`),
+  so an object changed in between is not overwritten and the call fails.
+- The copy does not keep the object's ACL: S3 gives the new copy the bucket's
+  default ACL. Objects encrypted with a customer-provided key (SSE-C) can't be
+  read with `HeadObject` without that key, so they are not supported.
+
 ## Direct Transfers
 
 Two providers for the same bucket, region, endpoint and access key copy and
