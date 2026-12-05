@@ -264,6 +264,22 @@ describe("S3IOProvider direct transfers", () => {
     expect(s3.text("moved.txt")).toBe("x");
   });
 
+  test("directMove deletes only the moved object, not objects under its prefix", async () => {
+    const { s3, provider } = setup(1);
+    s3.put("p/x", "x");
+    s3.put("p/x/a.txt", "a");
+    s3.put("p/x/sub/b.txt", "b");
+    s3.put("p/x/empty/", "");
+    await provider.directMove("p/x", "moved");
+    expect(s3.text("moved")).toBe("x");
+    expect([...s3.objects.keys()].sort()).toEqual([
+      "moved",
+      "p/x/a.txt",
+      "p/x/empty/",
+      "p/x/sub/b.txt",
+    ]);
+  });
+
   test("dispose destroys the client", async () => {
     const { s3, provider } = setup();
     let destroyed = false;
