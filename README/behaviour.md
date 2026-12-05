@@ -42,7 +42,9 @@ recommended.
 
 Two providers for the same bucket, region, endpoint and access key copy and
 move with server-side `CopyObject` (limited by S3 to objects of up to
-5 GiB). Containers are transferred entry by entry.
+5 GiB). Containers are transferred entry by entry. A direct move deletes only
+the source object it copied, so objects under `key/` stay in place even when
+an object named `key` exists alongside them.
 
 ## Errors
 

@@ -331,10 +331,16 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     );
   }
 
-  /** Server-side copy followed by deleting the source. */
+  /**
+   * Server-side copy followed by deleting the source object. Only the copied
+   * object is deleted: objects under `sourceKey/` are left in place.
+   */
   public async directMove(sourceKey: string, destKey: string): Promise<void> {
     await this.directCopy(sourceKey, destKey);
-    await this.delete(sourceKey);
+    const source = normalizeS3Key(sourceKey);
+    await this.#call(`DeleteObject s3://${this.bucket}/${source}`, () =>
+      this.#client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: source })),
+    );
   }
 
   async #call<T>(action: string, request: () => Promise<T>): Promise<T> {
