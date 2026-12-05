@@ -81,6 +81,46 @@ describe("S3IOProvider properties", () => {
     expect(s3.calls).toContain("CopyObjectCommand");
   });
 
+  test("setProperties keeps encryption settings and content headers", async () => {
+    const { s3, provider } = setup();
+    s3.put("a.txt", "x");
+    const attributes = {
+      ContentDisposition: "attachment",
+      ContentEncoding: "gzip",
+      ContentLanguage: "en",
+      CacheControl: "no-store",
+      Expires: new Date(1_000_000),
+      WebsiteRedirectLocation: "/b.txt",
+      ServerSideEncryption: "aws:kms",
+      SSEKMSKeyId: "arn:aws:kms:us-east-1:123456789012:key/k",
+      BucketKeyEnabled: true,
+    };
+    s3.objects.get("a.txt")!.attributes = { ...attributes };
+    s3.objects.get("a.txt")!.metadata = { owner: "media" };
+    await provider.setProperties("a.txt", { contentType: "text/plain" });
+    const object = s3.objects.get("a.txt")!;
+    expect(object.attributes).toEqual(attributes);
+    expect(object.metadata).toEqual({ owner: "media" });
+    expect(object.contentType).toBe("text/plain");
+  });
+
+  test("setProperties does not rewrite an object changed since it was read", async () => {
+    const { s3, provider } = setup();
+    s3.put("a.txt", "x");
+    const send = s3.client.send.bind(s3.client);
+    s3.client.send = (async (command: Parameters<typeof send>[0]) => {
+      const result = await send(command);
+      if (command.constructor.name === "HeadObjectCommand") {
+        s3.objects.get("a.txt")!.etag = '"changed"';
+      }
+      return result;
+    }) as typeof s3.client.send;
+    await expect(
+      provider.setProperties("a.txt", { contentType: "text/plain" }),
+    ).rejects.toBeInstanceOf(PermanentIOError);
+    expect(s3.objects.get("a.txt")!.contentType).toBeUndefined();
+  });
+
   test("setProperties only tags when nothing else changes, and rejects lastModified", async () => {
     const { s3, provider } = setup();
     s3.put("a.txt", "x");

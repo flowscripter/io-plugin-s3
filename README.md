@@ -29,7 +29,8 @@
 - Server-side `CopyObject` for copies and moves within a bucket.
 - `getProperties` reports size, last modified, content type, etag, storage
   class and tags; `setProperties` changes content type, storage class and
-  tags.
+  tags, keeping the object's encryption settings and content headers but not
+  its ACL (see [behaviour](./README/behaviour.md#properties)).
 
 ## Usage
 
