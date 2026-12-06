@@ -5,6 +5,9 @@ interface StoredObject {
   contentType?: string;
   storageClass?: string;
   metadata?: Record<string, string>;
+  etag?: string;
+  /** Headers and encryption settings that `HeadObject` reports and `CopyObject` sets. */
+  attributes?: Record<string, unknown>;
   tags: { Key: string; Value: string }[];
   lastModified: Date;
 }
@@ -56,6 +59,17 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
   let nextId = 0;
 
   const notFound = () => sdkError("NotFound", 404);
+  const attributeNames = [
+    "ContentDisposition",
+    "ContentEncoding",
+    "ContentLanguage",
+    "CacheControl",
+    "Expires",
+    "WebsiteRedirectLocation",
+    "ServerSideEncryption",
+    "SSEKMSKeyId",
+    "BucketKeyEnabled",
+  ];
 
   const handlers: Record<string, (input: any) => Promise<unknown>> = {
     async HeadObjectCommand(input) {
@@ -65,9 +79,10 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
         ContentLength: object.data.byteLength,
         LastModified: object.lastModified,
         ContentType: object.contentType,
-        ETag: `"${input.Key}"`,
+        ETag: object.etag ?? `"${input.Key}"`,
         StorageClass: object.storageClass,
         Metadata: object.metadata,
+        ...object.attributes,
       };
     },
     async GetObjectTaggingCommand(input) {
@@ -105,8 +120,18 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
       const sourceKey = decodeURIComponent(input.CopySource.slice(input.Bucket.length + 1));
       const source = objects.get(sourceKey);
       if (!source) throw sdkError("NoSuchKey", 404);
+      const etag = source.etag ?? `"${sourceKey}"`;
+      if (input.CopySourceIfMatch !== undefined && input.CopySourceIfMatch !== etag) {
+        throw sdkError("PreconditionFailed", 412);
+      }
+      const attributes = Object.fromEntries(
+        attributeNames
+          .filter((name) => input[name] !== undefined)
+          .map((name) => [name, input[name]]),
+      );
       objects.set(input.Key, {
         ...source,
+        attributes,
         contentType: input.ContentType ?? source.contentType,
         storageClass: input.StorageClass ?? source.storageClass,
         metadata: input.Metadata ?? source.metadata,

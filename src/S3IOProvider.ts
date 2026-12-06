@@ -185,8 +185,11 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
 
   /**
    * Changes an object's content type and storage class by copying it onto
-   * itself (S3 cannot change them in place), and replaces its tags. S3 sets
-   * `lastModified` itself, so it cannot be changed.
+   * itself (S3 cannot change them in place), and replaces its tags. The copy
+   * keeps the object's metadata, server-side encryption settings and content
+   * headers, and only applies if the object is unchanged since it was read.
+   * It does not keep the object's ACL. S3 sets `lastModified` itself, so it
+   * cannot be changed.
    */
   public async setProperties(key: string, changes: EntryPropertyChanges): Promise<void> {
     if (changes.lastModified !== undefined) {
@@ -205,9 +208,19 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
             Bucket: this.bucket,
             Key: objectKey,
             CopySource: `${this.bucket}/${encodeURIComponent(objectKey)}`,
+            CopySourceIfMatch: head.ETag,
             MetadataDirective: "REPLACE",
             Metadata: head.Metadata,
             ContentType: changes.contentType ?? head.ContentType,
+            ContentDisposition: head.ContentDisposition,
+            ContentEncoding: head.ContentEncoding,
+            ContentLanguage: head.ContentLanguage,
+            CacheControl: head.CacheControl,
+            Expires: head.Expires,
+            WebsiteRedirectLocation: head.WebsiteRedirectLocation,
+            ServerSideEncryption: head.ServerSideEncryption,
+            SSEKMSKeyId: head.SSEKMSKeyId,
+            BucketKeyEnabled: head.BucketKeyEnabled,
             StorageClass: (properties.storageClass ?? head.StorageClass) as
               | StorageClass
               | undefined,
