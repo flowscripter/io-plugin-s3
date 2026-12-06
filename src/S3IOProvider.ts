@@ -55,7 +55,7 @@ function containerProperties(): EntryProperties {
  */
 export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   public readonly kind = PayloadKind.Js;
-  public readonly supportsRecursiveDirectTransfer = false;
+  public readonly supportsRecursiveDirectTransfer = true;
   readonly #config: S3Config;
   readonly #client: S3Client;
 
@@ -329,31 +329,91 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     );
   }
 
-  /** Server-side `CopyObject` within the bucket (up to S3's 5 GiB copy limit). */
+  /**
+   * Server-side `CopyObject` within the bucket (up to S3's 5 GiB copy limit
+   * per object). Like a folder copy on a local filesystem, it copies the
+   * object at `sourceKey`, if there is one, and every object under
+   * `sourceKey/`, including the `sourceKey/` marker.
+   */
   public async directCopy(sourceKey: string, destKey: string): Promise<void> {
-    const source = normalizeS3Key(sourceKey);
-    const dest = normalizeS3Key(destKey);
-    await this.#call(`CopyObject s3://${this.bucket}/${source}`, () =>
-      this.#client.send(
-        new CopyObjectCommand({
-          Bucket: this.bucket,
-          Key: dest,
-          CopySource: `${this.bucket}/${encodeURIComponent(source)}`,
-        }),
-      ),
-    );
+    await this.#transfer(sourceKey, destKey, false);
   }
 
   /**
-   * Server-side copy followed by deleting the source object. Only the copied
-   * object is deleted: objects under `sourceKey/` are left in place.
+   * {@link directCopy} followed by deleting each source object it copied, so
+   * moving `key` moves everything under `key/` and removes the source folder
+   * and its marker. Objects it did not copy are never deleted.
    */
   public async directMove(sourceKey: string, destKey: string): Promise<void> {
-    await this.directCopy(sourceKey, destKey);
+    await this.#transfer(sourceKey, destKey, true);
+  }
+
+  async #transfer(sourceKey: string, destKey: string, move: boolean): Promise<void> {
     const source = normalizeS3Key(sourceKey);
-    await this.#call(`DeleteObject s3://${this.bucket}/${source}`, () =>
-      this.#client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: source })),
-    );
+    const dest = normalizeS3Key(destKey);
+    if (source === "" || dest === "") {
+      throw new PermanentIOError(`Refusing to transfer to or from the root of ${this.bucket}`);
+    }
+    if (dest === source || dest.startsWith(containerPrefix(source))) {
+      throw new PermanentIOError(
+        `Refusing to transfer s3://${this.bucket}/${source} into itself (${dest})`,
+      );
+    }
+    let found = false;
+    let copied: string[] = [];
+    const deleteCopied = async () => {
+      if (!move || copied.length === 0) return;
+      await this.#call(`DeleteObjects s3://${this.bucket}/${source}`, () =>
+        this.#client.send(
+          new DeleteObjectsCommand({
+            Bucket: this.bucket,
+            Delete: { Objects: copied.map((Key) => ({ Key })), Quiet: true },
+          }),
+        ),
+      );
+      copied = [];
+    };
+    const copy = async (from: string, to: string) => {
+      await this.#client.send(
+        new CopyObjectCommand({
+          Bucket: this.bucket,
+          Key: to,
+          CopySource: `${this.bucket}/${encodeURIComponent(from)}`,
+        }),
+      );
+      found = true;
+      copied.push(from);
+      if (copied.length === DELETE_BATCH_SIZE) await deleteCopied();
+    };
+    try {
+      await copy(source, dest);
+    } catch (error) {
+      if (!isNotFound(error)) throw toIOError(error, `CopyObject s3://${this.bucket}/${source}`);
+    }
+    const prefix = containerPrefix(source);
+    let token: string | undefined;
+    do {
+      const page = await this.#call(`ListObjectsV2 s3://${this.bucket}/${prefix}`, () =>
+        this.#client.send(
+          new ListObjectsV2Command({
+            Bucket: this.bucket,
+            Prefix: prefix,
+            ContinuationToken: token,
+          }),
+        ),
+      );
+      for (const object of page.Contents ?? []) {
+        const key = object.Key ?? "";
+        await this.#call(`CopyObject s3://${this.bucket}/${key}`, () =>
+          copy(key, `${dest}/${key.slice(prefix.length)}`),
+        );
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token !== undefined);
+    await deleteCopied();
+    if (!found) {
+      throw new PermanentIOError(`s3://${this.bucket}/${source} does not exist`);
+    }
   }
 
   async #call<T>(action: string, request: () => Promise<T>): Promise<T> {
