@@ -291,7 +291,7 @@ describe("S3IOProvider direct transfers", () => {
       ),
     ).toBe(false);
     expect(provider.canDirectTransfer({} as never)).toBe(false);
-    expect(provider.supportsRecursiveDirectTransfer).toBe(false);
+    expect(provider.supportsRecursiveDirectTransfer).toBe(true);
   });
 
   test("directCopy copies server-side and directMove also deletes the source", async () => {
@@ -302,6 +302,66 @@ describe("S3IOProvider direct transfers", () => {
     await provider.directMove("copy.txt", "moved.txt");
     expect(s3.objects.has("copy.txt")).toBe(false);
     expect(s3.text("moved.txt")).toBe("x");
+  });
+
+  test("directMove moves an object, every nested object and the folder markers", async () => {
+    const { s3, provider } = setup(1);
+    s3.put("p/x", "x");
+    s3.put("p/x/", "");
+    s3.put("p/x/a.txt", "a");
+    s3.put("p/x/sub/b.txt", "b");
+    s3.put("p/x/empty/", "");
+    s3.put("p/xy.txt", "sibling");
+    s3.put("p/y", "other");
+    await provider.directMove("p/x", "q/x");
+    expect([...s3.objects.keys()].sort()).toEqual([
+      "p/xy.txt",
+      "p/y",
+      "q/x",
+      "q/x/",
+      "q/x/a.txt",
+      "q/x/empty/",
+      "q/x/sub/b.txt",
+    ]);
+    expect(s3.text("q/x")).toBe("x");
+    expect(s3.text("q/x/sub/b.txt")).toBe("b");
+  });
+
+  test("directMove moves a folder that is only a marker and the objects under it", async () => {
+    const { s3, provider } = setup(1);
+    s3.put("p/x/", "");
+    s3.put("p/x/a.txt", "a");
+    await provider.directMove("/p/x/", "q");
+    expect([...s3.objects.keys()].sort()).toEqual(["q/", "q/a.txt"]);
+    expect(await provider.getProperties("p/x").catch((error) => error)).toBeInstanceOf(
+      PermanentIOError,
+    );
+  });
+
+  test("directCopy copies a folder recursively and leaves the source in place", async () => {
+    const { s3, provider } = setup(1);
+    s3.put("p/x/", "");
+    s3.put("p/x/sub/b.txt", "b");
+    await provider.directCopy("p/x", "q");
+    expect([...s3.objects.keys()].sort()).toEqual(["p/x/", "p/x/sub/b.txt", "q/", "q/sub/b.txt"]);
+  });
+
+  test("direct transfers reject a missing source, the root and a destination inside the source", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/x/a.txt", "a");
+    await expect(provider.directMove("missing", "q")).rejects.toBeInstanceOf(PermanentIOError);
+    await expect(provider.directMove("", "q")).rejects.toBeInstanceOf(PermanentIOError);
+    await expect(provider.directMove("p/x", "")).rejects.toBeInstanceOf(PermanentIOError);
+    await expect(provider.directMove("p/x", "p/x/inner")).rejects.toBeInstanceOf(PermanentIOError);
+    expect([...s3.objects.keys()]).toEqual(["p/x/a.txt"]);
+  });
+
+  test("a failed copy is reported and deletes nothing", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/x", "x");
+    s3.failNext("CopyObjectCommand", 503);
+    await expect(provider.directMove("p/x", "q")).rejects.toBeInstanceOf(TransientIOError);
+    expect([...s3.objects.keys()]).toEqual(["p/x"]);
   });
 
   test("dispose destroys the client", async () => {

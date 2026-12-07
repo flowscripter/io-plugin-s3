@@ -58,7 +58,12 @@ onto itself with `CopyObject`, then replaces tags with `PutObjectTagging`.
 
 Two providers for the same bucket, region, endpoint and access key copy and
 move with server-side `CopyObject` (limited by S3 to objects of up to
-5 GiB). Containers are transferred entry by entry.
+5 GiB per object). Like a folder copy or move on a local filesystem,
+transferring `key` copies the object named `key`, if there is one, and every
+object under `key/`, including the `key/` marker. A move then deletes each
+source object it copied, which removes the source folder and its marker;
+objects it did not copy are never deleted. Transfers from or to the bucket
+root, or into the source itself, are refused.
 
 ## Errors
 
