@@ -1,6 +1,6 @@
 {
   "name": "@flowscripter/io-plugin-s3",
-  "version": "1.0.21",
+  "version": "1.0.22",
   "description": "Amazon S3 source/sink plugin for pluggable-io-framework",
   "keywords": [
     "aws",
