@@ -3,14 +3,25 @@
 ## Containers
 
 A container is a key prefix: `dir` holds every object whose key starts
-with `dir/`, and the empty key is the whole bucket.
+with `dir/`, and the empty key is the whole bucket. Folders follow local
+filesystem semantics, using zero-byte `key/` marker objects (the form S3
+consoles show as folders).
 
+- Writing an object (`getWritableStream` or `getMultipartWriter`) first
+  creates the marker of each parent folder that has none, like `mkdir -p`:
+  writing `p/x/y.txt` creates `p/` and `p/x/`. Existing markers and objects
+  are left as they are, and a write at the bucket root creates none.
+- `createContainer` creates the folder's marker and its parents' markers.
+- Direct copies and moves create the markers of the destination's parents.
 - `getProperties` reports a key as a container when it has no object of its
-  own but has objects under it.
+  own but has objects (or only its marker) under it.
 - `list` without `recursive` reports direct children, with sub-prefixes and
-  `key/` markers as containers.
-- `delete` removes the object at a key and every object under it, in batches
-  of 1000. Deleting the whole bucket is refused.
+  `key/` markers as containers. With `recursive` it reports every folder
+  once, before the objects in it, whether the folder has a marker or is only
+  implied by the keys under it.
+- `delete` removes the object at a key and every object under it, including
+  the folder's own marker and nested markers, in batches of 1000. Deleting
+  the whole bucket is refused.
 
 ## Reads
 

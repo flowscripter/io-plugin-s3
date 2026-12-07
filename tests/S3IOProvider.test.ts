@@ -38,6 +38,32 @@ async function listPaths(
   return paths.sort();
 }
 
+async function writeText(provider: S3IOProvider, key: string, value: string): Promise<void> {
+  const handle = await provider.getWritableStream(key);
+  const writer = (handle.stream as WritableStream<Item<PayloadKind.Js>>).getWriter();
+  await writer.write({ payload: { kind: PayloadKind.Js, data: new TextEncoder().encode(value) } });
+  await writer.close();
+}
+
+async function* parts(values: string[]): AsyncGenerator<Part<PayloadKind.Js>> {
+  for (const [index, value] of values.entries()) {
+    yield {
+      index,
+      offset: index * value.length,
+      kind: PayloadKind.Js,
+      stream: new ReadableStream<Item<PayloadKind.Js>>({
+        start(controller) {
+          controller.enqueue({
+            payload: { kind: PayloadKind.Js, data: new TextEncoder().encode(value) },
+          });
+          controller.close();
+        },
+      }),
+      complete: async () => {},
+    };
+  }
+}
+
 describe("S3IOProvider properties", () => {
   test("reports object properties including storage class and tags", async () => {
     const { s3, provider } = setup();
@@ -154,6 +180,7 @@ describe("S3IOProvider listing", () => {
     expect(await listPaths(provider, "dir", { recursive: true })).toEqual([
       "a.txt",
       "b.md",
+      "sub/",
       "sub/c.txt",
     ]);
     expect(await listPaths(provider, "dir", { recursive: true, regex: /\.txt$/ })).toEqual([
@@ -161,6 +188,41 @@ describe("S3IOProvider listing", () => {
       "sub/c.txt",
     ]);
     expect(await listPaths(provider, "", { regex: /^dir$/ })).toEqual(["dir/"]);
+  });
+
+  test("lists every folder once, with or without a marker, like a local directory walk", async () => {
+    const { s3, provider } = setup(1);
+    s3.put("dir/", "");
+    s3.put("dir/marked/", "");
+    s3.put("dir/marked/a.txt", "a");
+    s3.put("dir/implied/deep/b.txt", "b");
+    s3.put("dir/empty/", "");
+    const entries: string[] = [];
+    for await (const entry of provider.list("dir", { recursive: true })) {
+      entries.push(`${entry.path}${entry.properties.isContainer ? "/" : ""}`);
+    }
+    expect(entries.sort()).toEqual([
+      "empty/",
+      "implied/",
+      "implied/deep/",
+      "implied/deep/b.txt",
+      "marked/",
+      "marked/a.txt",
+    ]);
+    expect(await listPaths(provider, "dir")).toEqual(["empty/", "implied/", "marked/"]);
+    expect(await listPaths(provider, "", { recursive: true, regex: /^dir\/implied/ })).toEqual([
+      "dir/implied/",
+      "dir/implied/deep/",
+      "dir/implied/deep/b.txt",
+    ]);
+  });
+
+  test("lists a folder before the objects in it", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/x/y.txt", "y");
+    const paths: string[] = [];
+    for await (const entry of provider.list("", { recursive: true })) paths.push(entry.path);
+    expect(paths).toEqual(["p", "p/x", "p/x/y.txt"]);
   });
 
   const unsafeKeys = [
@@ -180,10 +242,12 @@ describe("S3IOProvider listing", () => {
       s3.put("dir/ok.txt", "ok");
       s3.put("dir/sub/nested.txt", "n");
       s3.put(`dir/${unsafe}`, "bad");
-      expect(await listPaths(provider, "dir", { recursive: true })).toEqual([
-        "ok.txt",
-        "sub/nested.txt",
-      ]);
+      // the folders a key implies are listed up to its first unsafe segment
+      const first = unsafe.split("/")[0]!;
+      const implied = unsafe.includes("/") && isSafeRelativePath(first) ? [`${first}/`] : [];
+      expect(await listPaths(provider, "dir", { recursive: true })).toEqual(
+        ["ok.txt", "sub/", "sub/nested.txt", ...implied].sort(),
+      );
     });
 
     // a prefix is only unsafe when its own (first) segment is
@@ -213,17 +277,51 @@ describe("S3IOProvider changes", () => {
     expect([...s3.objects.keys()]).toEqual(["keep.txt"]);
   });
 
+  test("delete removes a folder's marker, nested objects and nested markers", async () => {
+    const { s3, provider } = setup(1);
+    s3.put("p/", "");
+    s3.put("p/x/", "");
+    s3.put("p/x/a.txt", "a");
+    s3.put("p/x/sub/", "");
+    s3.put("p/x/sub/b.txt", "b");
+    s3.put("p/xy.txt", "sibling");
+    await provider.delete("p/x");
+    expect([...s3.objects.keys()].sort()).toEqual(["p/", "p/xy.txt"]);
+    expect(await provider.getProperties("p/x").catch((error) => error)).toBeInstanceOf(
+      PermanentIOError,
+    );
+  });
+
+  test("delete removes a folder that is only a marker", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/", "");
+    s3.put("p/x/", "");
+    await provider.delete("/p/x/");
+    expect([...s3.objects.keys()]).toEqual(["p/"]);
+    expect(await listPaths(provider, "p", { recursive: true })).toEqual([]);
+  });
+
   test("delete refuses the bucket root", async () => {
     const { provider } = setup();
     await expect(provider.delete("")).rejects.toThrow("Refusing to delete every object");
   });
 
-  test("createContainer writes a marker, except for the root", async () => {
+  test("createContainer writes its marker and its parents' markers, except for the root", async () => {
     const { s3, provider } = setup();
     await provider.createContainer("dir/sub");
-    expect(s3.objects.has("dir/sub/")).toBe(true);
+    expect([...s3.objects.keys()].sort()).toEqual(["dir/", "dir/sub/"]);
     await provider.createContainer("");
-    expect(s3.objects.size).toBe(1);
+    expect(s3.objects.size).toBe(2);
+  });
+
+  test("createContainer leaves existing markers as they are", async () => {
+    const { s3, provider } = setup();
+    s3.put("dir/", "");
+    s3.put("dir/sub/", "");
+    await provider.createContainer("dir/sub");
+    expect(s3.objects.get("dir/")!.lastModified).toEqual(new Date(0));
+    expect(s3.objects.get("dir/sub/")!.lastModified).toEqual(new Date(0));
+    expect(s3.calls.filter((call) => call === "PutObjectCommand")).toEqual([]);
   });
 
   test("joinKey joins with /", () => {
@@ -247,6 +345,41 @@ describe("S3IOProvider streams", () => {
     await writer.write({ payload: { kind: PayloadKind.Js, data: new TextEncoder().encode("hi") } });
     await writer.close();
     expect(s3.text("out.txt")).toBe("hi");
+  });
+
+  test("writing an object creates a marker for each missing parent folder", async () => {
+    const { s3, provider } = setup();
+    await writeText(provider, "p/x/y.txt", "y");
+    expect([...s3.objects.keys()].sort()).toEqual(["p/", "p/x/", "p/x/y.txt"]);
+    expect(s3.objects.get("p/")!.data.byteLength).toBe(0);
+    expect(s3.objects.get("p/x/")!.data.byteLength).toBe(0);
+    expect(await listPaths(provider, "", { recursive: true })).toEqual(["p/", "p/x/", "p/x/y.txt"]);
+  });
+
+  test("writing an object keeps existing parent markers and objects", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/", "");
+    s3.put("p", "object named like the folder");
+    await writeText(provider, "p/x/y.txt", "y");
+    expect([...s3.objects.keys()].sort()).toEqual(["p", "p/", "p/x/", "p/x/y.txt"]);
+    expect(s3.objects.get("p/")!.lastModified).toEqual(new Date(0));
+    expect(s3.text("p")).toBe("object named like the folder");
+  });
+
+  test("writing an object at the bucket root creates no markers", async () => {
+    const { s3, provider } = setup();
+    await writeText(provider, "/root.txt", "r");
+    await provider.getMultipartWriter("big.bin", 2).write(parts(["ab"]));
+    expect([...s3.objects.keys()].sort()).toEqual(["big.bin", "root.txt"]);
+  });
+
+  test("a multipart write creates the missing parent markers and keeps existing ones", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/", "");
+    await provider.getMultipartWriter("p/x/big.bin", 2).write(parts(["ab", "cd"]));
+    expect([...s3.objects.keys()].sort()).toEqual(["p/", "p/x/", "p/x/big.bin"]);
+    expect(s3.objects.get("p/")!.lastModified).toEqual(new Date(0));
+    expect(s3.text("p/x/big.bin")).toBe("abcd");
   });
 
   test("reports S3's part-size limits and writes multipart uploads", async () => {
@@ -317,6 +450,7 @@ describe("S3IOProvider direct transfers", () => {
     expect([...s3.objects.keys()].sort()).toEqual([
       "p/xy.txt",
       "p/y",
+      "q/",
       "q/x",
       "q/x/",
       "q/x/a.txt",

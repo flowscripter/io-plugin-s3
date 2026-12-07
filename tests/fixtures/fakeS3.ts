@@ -156,7 +156,7 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
       for (const key of keys) {
         const rest = key.slice(prefix.length);
         const slash = input.Delimiter ? rest.indexOf(input.Delimiter) : -1;
-        if (slash !== -1 && slash < rest.length - 1) {
+        if (slash !== -1) {
           prefixes.add(prefix + rest.slice(0, slash + 1));
         } else {
           contents.push(key);

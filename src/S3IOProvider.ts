@@ -124,8 +124,11 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   }
 
   /**
-   * Lists the entries under a container. Without `recursive`, only direct
-   * children are listed and sub-prefixes are reported as containers. `regex`
+   * Lists the entries under a container, like a local directory listing.
+   * Without `recursive`, only direct children are listed and sub-prefixes are
+   * reported as containers. With `recursive`, every folder is reported once,
+   * whether it has a `key/` marker or is only implied by the keys under it,
+   * before the objects in it. `regex`
    * is matched against each entry's path relative to the container. Entries
    * whose relative path has `.` or `..` segments, backslashes or NUL are
    * skipped, as the AWS CLI does for `s3 sync`.
@@ -141,6 +144,14 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     const client = this.#client;
     const bucket = this.bucket;
     async function* generate(): AsyncGenerator<{ path: string; properties: EntryProperties }> {
+      const folders = new Set<string>();
+      function* folder(path: string): Generator<{ path: string; properties: EntryProperties }> {
+        if (folders.has(path)) return;
+        folders.add(path);
+        if (isSafeRelativePath(path) && (!regex || regex.test(path))) {
+          yield { path, properties: containerProperties() };
+        }
+      }
       let token: string | undefined;
       do {
         const page = await call(`ListObjectsV2 s3://${bucket}/${prefix}`, () =>
@@ -155,18 +166,21 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
         );
         for (const common of page.CommonPrefixes ?? []) {
           const path = normalizeS3Key((common.Prefix ?? "").slice(prefix.length));
-          if (path !== "" && isSafeRelativePath(path) && (!regex || regex.test(path))) {
-            yield { path, properties: containerProperties() };
-          }
+          if (path !== "") yield* folder(path);
         }
         for (const object of page.Contents ?? []) {
           const relative = (object.Key ?? "").slice(prefix.length);
           const path = normalizeS3Key(relative);
-          if (path === "" || !isSafeRelativePath(path) || (regex && !regex.test(path))) continue;
+          if (path === "") continue;
+          const segments = path.split("/");
+          for (let i = 1; i < segments.length; i++) {
+            yield* folder(segments.slice(0, i).join("/"));
+          }
           if (relative.endsWith("/")) {
-            yield { path, properties: containerProperties() };
+            yield* folder(path);
             continue;
           }
+          if (!isSafeRelativePath(path) || (regex && !regex.test(path))) continue;
           yield {
             path,
             properties: {
@@ -245,8 +259,9 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   }
 
   /**
-   * Deletes the object at `key` and every object under `key/`. Deleting the
-   * whole bucket (the empty key) is refused.
+   * Deletes the object at `key` and, like a recursive delete of a local
+   * folder, every object under `key/`, including the `key/` marker and any
+   * nested markers. Deleting the whole bucket (the empty key) is refused.
    */
   public async delete(key: string): Promise<void> {
     const objectKey = normalizeS3Key(key);
@@ -270,17 +285,56 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
       batch = [];
     };
     const prefix = containerPrefix(objectKey);
-    for await (const entry of this.list(objectKey, { recursive: true })) {
-      batch.push(`${prefix}${entry.path}${entry.properties.isContainer ? "/" : ""}`);
-      if (batch.length === DELETE_BATCH_SIZE) await flush();
-    }
+    let token: string | undefined;
+    do {
+      const page = await this.#call(`ListObjectsV2 s3://${this.bucket}/${prefix}`, () =>
+        this.#client.send(
+          new ListObjectsV2Command({
+            Bucket: this.bucket,
+            Prefix: prefix,
+            ContinuationToken: token,
+          }),
+        ),
+      );
+      for (const object of page.Contents ?? []) {
+        batch.push(object.Key ?? "");
+        if (batch.length === DELETE_BATCH_SIZE) await flush();
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token !== undefined);
     await flush();
   }
 
-  /** Creates the zero-byte `key/` marker object S3 consoles show as a folder. */
+  /**
+   * Creates the zero-byte `key/` marker object S3 consoles show as a folder,
+   * and a marker for each parent folder, like `mkdir -p`. Existing markers
+   * are left as they are.
+   */
   public async createContainer(key: string): Promise<void> {
-    const marker = containerPrefix(key);
-    if (marker === "") return;
+    const objectKey = normalizeS3Key(key);
+    if (objectKey === "") return;
+    await this.#createParentMarkers(objectKey);
+    await this.#createMarker(`${objectKey}/`);
+  }
+
+  /**
+   * Creates the `key/` marker of each parent folder of `objectKey`, from the
+   * top down, that does not exist yet. A key at the bucket root has none.
+   */
+  async #createParentMarkers(objectKey: string): Promise<void> {
+    const segments = objectKey.split("/");
+    for (let i = 1; i < segments.length; i++) {
+      await this.#createMarker(`${segments.slice(0, i).join("/")}/`);
+    }
+  }
+
+  async #createMarker(marker: string): Promise<void> {
+    try {
+      await this.#client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: marker }));
+      return;
+    } catch (error) {
+      if (!isNotFound(error)) throw toIOError(error, `HeadObject s3://${this.bucket}/${marker}`);
+    }
     await this.#call(`PutObject s3://${this.bucket}/${marker}`, () =>
       this.#client.send(
         new PutObjectCommand({ Bucket: this.bucket, Key: marker, Body: new Uint8Array() }),
@@ -294,8 +348,11 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     return createReadableHandle(this.#client, this.bucket, normalizeS3Key(key));
   }
 
+  /** Creates the parent folder markers, then streams the object. */
   public async getWritableStream(key: string): Promise<StreamHandle<PayloadKind.Js>> {
-    return createWritableHandle(this.#client, this.bucket, normalizeS3Key(key));
+    const objectKey = normalizeS3Key(key);
+    await this.#createParentMarkers(objectKey);
+    return createWritableHandle(this.#client, this.bucket, objectKey);
   }
 
   public getPartSizeConstraints(_totalSize: number): PartSizeConstraints {
@@ -304,14 +361,22 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
 
   /**
    * An S3 multipart upload. Passing a token from a previous writer's
-   * `resumeToken()` continues that upload.
+   * `resumeToken()` continues that upload. `write` creates the parent folder
+   * markers before uploading.
    */
   public getMultipartWriter(
     key: string,
     _partSize: number,
     opts?: { resume?: ResumeToken },
   ): MultipartWriter<PayloadKind.Js> & ResumableWritable {
-    return createMultipartWriter(this.#client, this.bucket, normalizeS3Key(key), opts?.resume);
+    const objectKey = normalizeS3Key(key);
+    const writer = createMultipartWriter(this.#client, this.bucket, objectKey, opts?.resume);
+    const write = writer.write.bind(writer);
+    writer.write = async (parts) => {
+      await this.#createParentMarkers(objectKey);
+      await write(parts);
+    };
+    return writer;
   }
 
   /** True for another provider of the same bucket reached the same way. */
@@ -333,7 +398,8 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
    * Server-side `CopyObject` within the bucket (up to S3's 5 GiB copy limit
    * per object). Like a folder copy on a local filesystem, it copies the
    * object at `sourceKey`, if there is one, and every object under
-   * `sourceKey/`, including the `sourceKey/` marker.
+   * `sourceKey/`, including the `sourceKey/` marker. Markers are created for
+   * the destination's parent folders.
    */
   public async directCopy(sourceKey: string, destKey: string): Promise<void> {
     await this.#transfer(sourceKey, destKey, false);
@@ -414,6 +480,7 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     if (!found) {
       throw new PermanentIOError(`s3://${this.bucket}/${source} does not exist`);
     }
+    await this.#createParentMarkers(dest);
   }
 
   async #call<T>(action: string, request: () => Promise<T>): Promise<T> {
