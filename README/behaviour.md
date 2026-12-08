@@ -1,18 +1,33 @@
 # Behaviour
 
+## Local Filesystem Semantics
+
+The provider tries to behave like the local filesystem provider
+(`io-plugin-filesystem`) for every operation, so a transfer gives the same
+result whichever side is S3. The sections below describe how each
+operation does that and the few places where it can't.
+
 ## Containers
 
 A container is a key prefix: `dir` holds every object whose key starts
-with `dir/`, and the empty key is the whole bucket. Folders follow local
-filesystem semantics, using zero-byte `key/` marker objects (the form S3
-consoles show as folders).
+with `dir/`, and the empty key is the whole bucket. Folders use zero-byte
+`key/` marker objects (the form S3 consoles show as folders).
 
 - Writing an object (`getWritableStream` or `getMultipartWriter`) first
   creates the marker of each parent folder that has none, like `mkdir -p`:
   writing `p/x/y.txt` creates `p/` and `p/x/`. Existing markers and objects
   are left as they are, and a write at the bucket root creates none.
 - `createContainer` creates the folder's marker and its parents' markers.
-- Direct copies and moves create the markers of the destination's parents.
+- Direct copies and moves create the markers of the destination's parents
+  before copying.
+- A key is never both a file and a folder, as on a local filesystem. A
+  write, `createContainer` or direct transfer fails with `PermanentIOError`
+  when a parent folder it needs is an object (`p/x/y.txt` when `p/x` is an
+  object), and a write fails when its key is a folder (writing `p` when
+  objects or a marker exist under `p/`). `createContainer` fails when the
+  key is an object. A direct transfer refuses to put an object where a
+  folder is, or a folder where an object is; a folder copied onto an
+  existing folder is merged into it, like `cp -r`.
 - `getProperties` reports a key as a container when it has no object of its
   own but has objects (or only its marker) under it.
 - `list` without `recursive` reports direct children, with sub-prefixes and
@@ -22,6 +37,18 @@ consoles show as folders).
 - `delete` removes the object at a key and every object under it, including
   the folder's own marker and nested markers, in batches of 1000. Deleting
   the whole bucket is refused.
+
+Known differences from a local filesystem:
+
+- Deleting a key that doesn't exist succeeds, so a retried delete doesn't
+  fail.
+- A folder implied only by keys written without this provider (no `key/`
+  marker) disappears with its last object.
+- Keys written by other tools can still have an object `p` and objects
+  under `p/`. The provider then reports `p` as an object, lists and
+  transfers both, and still writes under a `p/` that has a marker.
+- A directory moved onto a non-empty local directory fails; a direct move
+  on S3 merges into the destination folder, as a copy does.
 
 ## Reads
 

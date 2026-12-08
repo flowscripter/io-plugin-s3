@@ -308,13 +308,13 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   /**
    * Creates the zero-byte `key/` marker object S3 consoles show as a folder,
    * and a marker for each parent folder, like `mkdir -p`. Existing markers
-   * are left as they are.
+   * are left as they are. Fails if `key` or a parent is an object (a file).
    */
   public async createContainer(key: string): Promise<void> {
     const objectKey = normalizeS3Key(key);
     if (objectKey === "") return;
     await this.#createParentMarkers(objectKey);
-    await this.#createMarker(`${objectKey}/`);
+    await this.#createFolder(objectKey);
   }
 
   /**
@@ -324,16 +324,19 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   async #createParentMarkers(objectKey: string): Promise<void> {
     const segments = objectKey.split("/");
     for (let i = 1; i < segments.length; i++) {
-      await this.#createMarker(`${segments.slice(0, i).join("/")}/`);
+      await this.#createFolder(segments.slice(0, i).join("/"));
     }
   }
 
-  async #createMarker(marker: string): Promise<void> {
-    try {
-      await this.#client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: marker }));
-      return;
-    } catch (error) {
-      if (!isNotFound(error)) throw toIOError(error, `HeadObject s3://${this.bucket}/${marker}`);
+  /**
+   * Creates the `folder/` marker unless it exists. Like a local filesystem,
+   * a folder cannot be created where an object of the same name exists.
+   */
+  async #createFolder(folder: string): Promise<void> {
+    const marker = `${folder}/`;
+    if (await this.#objectExists(marker)) return;
+    if (await this.#objectExists(folder)) {
+      throw new PermanentIOError(`s3://${this.bucket}/${folder} is a file, not a folder`);
     }
     await this.#call(`PutObject s3://${this.bucket}/${marker}`, () =>
       this.#client.send(
@@ -342,16 +345,48 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     );
   }
 
+  /** Fails if `objectKey` is a folder, as writing a file over a local directory does. */
+  async #assertNotFolder(objectKey: string): Promise<void> {
+    if (await this.#hasChildren(objectKey)) {
+      throw new PermanentIOError(`s3://${this.bucket}/${objectKey} is a folder, not a file`);
+    }
+  }
+
+  async #objectExists(objectKey: string): Promise<boolean> {
+    try {
+      await this.#client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: objectKey }));
+      return true;
+    } catch (error) {
+      if (!isNotFound(error)) throw toIOError(error, `HeadObject s3://${this.bucket}/${objectKey}`);
+      return false;
+    }
+  }
+
+  /** True when any object, a marker included, has a key under `objectKey/`. */
+  async #hasChildren(objectKey: string): Promise<boolean> {
+    const prefix = containerPrefix(objectKey);
+    const listing = await this.#call(`ListObjectsV2 s3://${this.bucket}/${prefix}`, () =>
+      this.#client.send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1 }),
+      ),
+    );
+    return (listing.KeyCount ?? 0) > 0;
+  }
+
   public getReadableStream(
     key: string,
   ): Promise<StreamHandle<PayloadKind.Js> & RangeReadable<PayloadKind.Js>> {
     return createReadableHandle(this.#client, this.bucket, normalizeS3Key(key));
   }
 
-  /** Creates the parent folder markers, then streams the object. */
+  /**
+   * Creates the parent folder markers, then streams the object. Fails if
+   * `key` is a folder or a parent is an object (a file).
+   */
   public async getWritableStream(key: string): Promise<StreamHandle<PayloadKind.Js>> {
     const objectKey = normalizeS3Key(key);
     await this.#createParentMarkers(objectKey);
+    await this.#assertNotFolder(objectKey);
     return createWritableHandle(this.#client, this.bucket, objectKey);
   }
 
@@ -362,7 +397,7 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   /**
    * An S3 multipart upload. Passing a token from a previous writer's
    * `resumeToken()` continues that upload. `write` creates the parent folder
-   * markers before uploading.
+   * markers before uploading, and fails as {@link getWritableStream} does.
    */
   public getMultipartWriter(
     key: string,
@@ -374,6 +409,7 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     const write = writer.write.bind(writer);
     writer.write = async (parts) => {
       await this.#createParentMarkers(objectKey);
+      await this.#assertNotFolder(objectKey);
       await write(parts);
     };
     return writer;
@@ -399,7 +435,9 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
    * per object). Like a folder copy on a local filesystem, it copies the
    * object at `sourceKey`, if there is one, and every object under
    * `sourceKey/`, including the `sourceKey/` marker. Markers are created for
-   * the destination's parent folders.
+   * the destination's parent folders before copying. Like `cp -r`, an object
+   * is not copied over a folder, nor a folder over an object, and copying
+   * a folder onto an existing folder merges them.
    */
   public async directCopy(sourceKey: string, destKey: string): Promise<void> {
     await this.#transfer(sourceKey, destKey, false);
@@ -425,7 +463,16 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
         `Refusing to transfer s3://${this.bucket}/${source} into itself (${dest})`,
       );
     }
-    let found = false;
+    const sourceIsObject = await this.#objectExists(source);
+    const sourceIsFolder = await this.#hasChildren(source);
+    if (!sourceIsObject && !sourceIsFolder) {
+      throw new PermanentIOError(`s3://${this.bucket}/${source} does not exist`);
+    }
+    if (sourceIsObject) await this.#assertNotFolder(dest);
+    if (sourceIsFolder && (await this.#objectExists(dest))) {
+      throw new PermanentIOError(`s3://${this.bucket}/${dest} is a file, not a folder`);
+    }
+    await this.#createParentMarkers(dest);
     let copied: string[] = [];
     const deleteCopied = async () => {
       if (!move || copied.length === 0) return;
@@ -447,14 +494,11 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
           CopySource: `${this.bucket}/${encodeURIComponent(from)}`,
         }),
       );
-      found = true;
       copied.push(from);
       if (copied.length === DELETE_BATCH_SIZE) await deleteCopied();
     };
-    try {
-      await copy(source, dest);
-    } catch (error) {
-      if (!isNotFound(error)) throw toIOError(error, `CopyObject s3://${this.bucket}/${source}`);
+    if (sourceIsObject) {
+      await this.#call(`CopyObject s3://${this.bucket}/${source}`, () => copy(source, dest));
     }
     const prefix = containerPrefix(source);
     let token: string | undefined;
@@ -477,10 +521,6 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
       token = page.IsTruncated ? page.NextContinuationToken : undefined;
     } while (token !== undefined);
     await deleteCopied();
-    if (!found) {
-      throw new PermanentIOError(`s3://${this.bucket}/${source} does not exist`);
-    }
-    await this.#createParentMarkers(dest);
   }
 
   async #call<T>(action: string, request: () => Promise<T>): Promise<T> {

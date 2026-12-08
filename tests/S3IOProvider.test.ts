@@ -324,6 +324,14 @@ describe("S3IOProvider changes", () => {
     expect(s3.calls.filter((call) => call === "PutObjectCommand")).toEqual([]);
   });
 
+  test("createContainer fails where it or a parent is an object, like mkdir -p", async () => {
+    const { s3, provider } = setup();
+    s3.put("p", "file");
+    await expect(provider.createContainer("p")).rejects.toThrow("is a file, not a folder");
+    await expect(provider.createContainer("p/x")).rejects.toBeInstanceOf(PermanentIOError);
+    expect([...s3.objects.keys()]).toEqual(["p"]);
+  });
+
   test("joinKey joins with /", () => {
     expect(setup().provider.joinKey("dir/", "/a.txt")).toBe("dir/a.txt");
   });
@@ -380,6 +388,31 @@ describe("S3IOProvider streams", () => {
     expect([...s3.objects.keys()].sort()).toEqual(["p/", "p/x/", "p/x/big.bin"]);
     expect(s3.objects.get("p/")!.lastModified).toEqual(new Date(0));
     expect(s3.text("p/x/big.bin")).toBe("abcd");
+  });
+
+  test("writing under a parent that is an object fails and writes nothing", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/x", "file");
+    await expect(writeText(provider, "p/x/y.txt", "y")).rejects.toThrow(
+      "s3://bucket/p/x is a file, not a folder",
+    );
+    await expect(
+      provider.getMultipartWriter("p/x/big.bin", 2).write(parts(["ab"])),
+    ).rejects.toBeInstanceOf(PermanentIOError);
+    expect([...s3.objects.keys()].sort()).toEqual(["p/", "p/x"]);
+  });
+
+  test("writing an object where a folder exists fails, marker or not", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/a.txt", "a");
+    s3.put("q/", "");
+    await expect(writeText(provider, "p", "p")).rejects.toThrow(
+      "s3://bucket/p is a folder, not a file",
+    );
+    await expect(provider.getMultipartWriter("q", 2).write(parts(["ab"]))).rejects.toBeInstanceOf(
+      PermanentIOError,
+    );
+    expect([...s3.objects.keys()].sort()).toEqual(["p/a.txt", "q/"]);
   });
 
   test("reports S3's part-size limits and writes multipart uploads", async () => {
@@ -478,6 +511,28 @@ describe("S3IOProvider direct transfers", () => {
     s3.put("p/x/sub/b.txt", "b");
     await provider.directCopy("p/x", "q");
     expect([...s3.objects.keys()].sort()).toEqual(["p/x/", "p/x/sub/b.txt", "q/", "q/sub/b.txt"]);
+  });
+
+  test("direct transfers refuse an object onto a folder, a folder onto an object and a file parent", async () => {
+    const { s3, provider } = setup();
+    s3.put("a.txt", "a");
+    s3.put("dir/b.txt", "b");
+    s3.put("file", "f");
+    await expect(provider.directCopy("a.txt", "dir")).rejects.toThrow("is a folder, not a file");
+    await expect(provider.directMove("dir", "file")).rejects.toThrow("is a file, not a folder");
+    await expect(provider.directMove("a.txt", "file/a.txt")).rejects.toThrow(
+      "s3://bucket/file is a file, not a folder",
+    );
+    expect([...s3.objects.keys()].sort()).toEqual(["a.txt", "dir/b.txt", "file"]);
+  });
+
+  test("directCopy of a folder onto an existing folder merges them", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/a.txt", "a");
+    s3.put("q/", "");
+    s3.put("q/b.txt", "b");
+    await provider.directCopy("p", "q");
+    expect([...s3.objects.keys()].sort()).toEqual(["p/a.txt", "q/", "q/a.txt", "q/b.txt"]);
   });
 
   test("direct transfers reject a missing source, the root and a destination inside the source", async () => {
