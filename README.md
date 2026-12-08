@@ -18,8 +18,11 @@
   secret). Without credentials the AWS SDK's default provider chain is used.
 - Works with S3-compatible stores: an `endpoint` switches to path-style
   addressing.
-- Containers are key prefixes; listing uses `ListObjectsV2` with a `/`
-  delimiter, and `createContainer` writes the conventional `key/` marker.
+- Tries to behave like the local filesystem provider for every operation.
+  Containers are key prefixes: writes and `createContainer` create missing
+  parent `key/` markers, `list` reports folders as a local listing would,
+  `delete` removes a folder's marker and everything under it, and a key is
+  never made both a file and a folder (see [Behaviour](README/behaviour.md)).
 - Readable handles are `RangeReadable` through ranged `GetObject` requests.
 - Writes stream through the SDK's `Upload`, and multipart transfers use a
   real S3 multipart upload within S3's limits (5 MiB to 5 GiB parts, at most
