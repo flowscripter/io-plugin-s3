@@ -535,6 +535,46 @@ describe("S3IOProvider direct transfers", () => {
     expect([...s3.objects.keys()].sort()).toEqual(["p/a.txt", "q/", "q/a.txt", "q/b.txt"]);
   });
 
+  test("directMove of a folder onto a non-empty folder fails and leaves the bucket unchanged", async () => {
+    for (const content of ["q/b.txt", "q/sub/", "q/sub/c.txt"]) {
+      const { s3, provider } = setup(1);
+      s3.put("p/", "");
+      s3.put("p/a.txt", "a");
+      s3.put("q/", "");
+      s3.put(content, "");
+      const before = [...s3.objects.keys()].sort();
+      const error = await provider.directMove("p", "q").catch((caught) => caught);
+      expect(error).toBeInstanceOf(PermanentIOError);
+      expect(error.message).toContain("s3://bucket/q is a folder that is not empty");
+      expect([...s3.objects.keys()].sort()).toEqual(before);
+    }
+  });
+
+  test("directMove of a folder onto a non-empty folder with no marker fails", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/a.txt", "a");
+    s3.put("q/b.txt", "b");
+    await expect(provider.directMove("p", "q")).rejects.toThrow("is a folder that is not empty");
+    expect([...s3.objects.keys()].sort()).toEqual(["p/a.txt", "q/b.txt"]);
+  });
+
+  test("directMove of a folder onto an empty folder replaces it, like a local rename", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/", "");
+    s3.put("p/a.txt", "a");
+    s3.put("q/", "");
+    await provider.directMove("p", "q");
+    expect([...s3.objects.keys()].sort()).toEqual(["q/", "q/a.txt"]);
+  });
+
+  test("directCopy of a folder onto an empty folder copies into it", async () => {
+    const { s3, provider } = setup();
+    s3.put("p/a.txt", "a");
+    s3.put("q/", "");
+    await provider.directCopy("p", "q");
+    expect([...s3.objects.keys()].sort()).toEqual(["p/a.txt", "q/", "q/a.txt"]);
+  });
+
   test("direct transfers reject a missing source, the root and a destination inside the source", async () => {
     const { s3, provider } = setup();
     s3.put("p/x/a.txt", "a");

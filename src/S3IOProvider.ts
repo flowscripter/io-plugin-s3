@@ -373,6 +373,22 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     return (listing.KeyCount ?? 0) > 0;
   }
 
+  /** True when any object other than the `objectKey/` marker has a key under `objectKey/`. */
+  async #hasContent(objectKey: string): Promise<boolean> {
+    const prefix = containerPrefix(objectKey);
+    const listing = await this.#call(`ListObjectsV2 s3://${this.bucket}/${prefix}`, () =>
+      this.#client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix,
+          StartAfter: prefix,
+          MaxKeys: 1,
+        }),
+      ),
+    );
+    return (listing.KeyCount ?? 0) > 0;
+  }
+
   public getReadableStream(
     key: string,
   ): Promise<StreamHandle<PayloadKind.Js> & RangeReadable<PayloadKind.Js>> {
@@ -446,7 +462,10 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   /**
    * {@link directCopy} followed by deleting each source object it copied, so
    * moving `key` moves everything under `key/` and removes the source folder
-   * and its marker. Objects it did not copy are never deleted.
+   * and its marker. Objects it did not copy are never deleted. Like a
+   * directory rename on a local filesystem, moving a folder onto an existing
+   * folder replaces it only when that folder is empty (nothing but its
+   * `destKey/` marker), and otherwise fails before anything is copied.
    */
   public async directMove(sourceKey: string, destKey: string): Promise<void> {
     await this.#transfer(sourceKey, destKey, true);
@@ -471,6 +490,9 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     if (sourceIsObject) await this.#assertNotFolder(dest);
     if (sourceIsFolder && (await this.#objectExists(dest))) {
       throw new PermanentIOError(`s3://${this.bucket}/${dest} is a file, not a folder`);
+    }
+    if (move && sourceIsFolder && (await this.#hasContent(dest))) {
+      throw new PermanentIOError(`s3://${this.bucket}/${dest} is a folder that is not empty`);
     }
     await this.#createParentMarkers(dest);
     let copied: string[] = [];
