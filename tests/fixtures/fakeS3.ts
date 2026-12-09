@@ -150,7 +150,10 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
     },
     async ListObjectsV2Command(input) {
       const prefix: string = input.Prefix ?? "";
-      const keys = [...objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+      const startAfter: string = input.StartAfter ?? "";
+      const keys = [...objects.keys()]
+        .filter((key) => key.startsWith(prefix) && key > startAfter)
+        .sort();
       const contents: string[] = [];
       const prefixes = new Set<string>();
       for (const key of keys) {

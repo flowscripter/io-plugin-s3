@@ -26,8 +26,11 @@ with `dir/`, and the empty key is the whole bucket. Folders use zero-byte
   object), and a write fails when its key is a folder (writing `p` when
   objects or a marker exist under `p/`). `createContainer` fails when the
   key is an object. A direct transfer refuses to put an object where a
-  folder is, or a folder where an object is; a folder copied onto an
-  existing folder is merged into it, like `cp -r`.
+  folder is, or a folder where an object is. A folder copied onto an
+  existing folder is merged into it, like `cp -r`. A folder moved onto an
+  existing folder replaces it when that folder is empty (only its `key/`
+  marker), like a local directory rename, and fails with
+  `PermanentIOError`, changing nothing, when it has anything in it.
 - `getProperties` reports a key as a container when it has no object of its
   own but has objects (or only its marker) under it.
 - `list` without `recursive` reports direct children, with sub-prefixes and
@@ -47,8 +50,6 @@ Known differences from a local filesystem:
 - Keys written by other tools can still have an object `p` and objects
   under `p/`. The provider then reports `p` as an object, lists and
   transfers both, and still writes under a `p/` that has a marker.
-- A directory moved onto a non-empty local directory fails; a direct move
-  on S3 merges into the destination folder, as a copy does.
 
 ## Reads
 
@@ -100,7 +101,8 @@ move with server-side `CopyObject` (limited by S3 to objects of up to
 transferring `key` copies the object named `key`, if there is one, and every
 object under `key/`, including the `key/` marker. A move then deletes each
 source object it copied, which removes the source folder and its marker;
-objects it did not copy are never deleted. Transfers from or to the bucket
+objects it did not copy are never deleted. A folder is not moved onto a
+folder that has anything other than its marker in it. Transfers from or to the bucket
 root, or into the source itself, are refused.
 
 ## Errors
