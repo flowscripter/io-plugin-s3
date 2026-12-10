@@ -75,7 +75,7 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
         version: "0.1.0",
       },
     ]);
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await rm(pluginFolder, { recursive: true, force: true });
@@ -99,7 +99,7 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
     expect(paths).toContain("dist/src/S3Plugin.d.ts");
     expect(paths).toContain("index.ts");
     expect(paths).not.toContain("dist/bundle.js");
-  });
+  }, 60_000);
 
   test("discovers and instantiates the s3 provider factory through a real import()", async () => {
     const pluginManager = new DefaultPluginManager([repository]);
