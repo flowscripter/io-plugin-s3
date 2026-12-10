@@ -6,7 +6,9 @@ import {
   DefaultPluginManager,
   LocalFolderPluginRepository,
   NpmPluginRepository,
+  registerSharedModules,
 } from "@flowscripter/dynamic-plugin-framework";
+import * as ioApi from "@flowscripter/pluggable-io-framework-api";
 import {
   type IOProviderFactory,
   PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT,
@@ -18,6 +20,14 @@ import { s3IOProviderFactory } from "../src/S3IOProviderFactory.ts";
 
 const packageRoot = resolve(import.meta.dir, "..");
 const PACKAGE_JSON_NAMESPACE = "pluggable-io-framework";
+const API_PACKAGE = "@flowscripter/pluggable-io-framework-api";
+
+// The plugin declares the API package in `sharedModules`, so a host must supply it
+// before loading the plugin, as flowscripter-io-cli does at startup.
+const installedApiVersion: string = (
+  await Bun.file(join(packageRoot, "node_modules", API_PACKAGE, "package.json")).json()
+).version;
+registerSharedModules({ [API_PACKAGE]: { version: installedApiVersion, exports: ioApi } });
 
 describe("s3Plugin", () => {
   test("registers the s3 provider factory on the provider factory extension point", async () => {
@@ -29,33 +39,29 @@ describe("s3Plugin", () => {
   });
 });
 
+describe("shared modules", () => {
+  test("declares the API package range, matching the peer dependency", () => {
+    expect(s3Plugin.sharedModules?.[API_PACKAGE]).toBe(packageJson.peerDependencies[API_PACKAGE]);
+  });
+
+  test("the declared range accepts the installed API version", () => {
+    expect(Bun.semver.satisfies(installedApiVersion, s3Plugin.sharedModules![API_PACKAGE]!)).toBe(
+      true,
+    );
+  });
+});
+
 describe("dynamic loading via dynamic-plugin-framework", () => {
-  const bundlePath = join(packageRoot, "dist", "bundle.js");
+  const bundlePath = join(packageRoot, "dist", "index.js");
   let pluginFolder: string;
   let repository: LocalFolderPluginRepository;
 
   beforeAll(async () => {
-    // Build the real bundle so this test proves loading actual compiled/minified
-    // output through dynamic-plugin-framework's import(), not just source via tsc.
-    const build = Bun.spawnSync(
-      [
-        "bun",
-        "build",
-        "index.ts",
-        "--outdir",
-        "./dist",
-        "--entry-naming",
-        "bundle.js",
-        "--target",
-        "bun",
-        "--minify",
-        "--external",
-        "@flowscripter/dynamic-plugin-framework",
-      ],
-      { cwd: packageRoot },
-    );
+    // Build the real package output so this test proves loading the compiled
+    // JS through dynamic-plugin-framework's import(), not just the source.
+    const build = Bun.spawnSync(["bun", "run", "build"], { cwd: packageRoot });
     if (build.exitCode !== 0) {
-      throw new Error(`Plugin bundle build failed: ${build.stderr.toString()}`);
+      throw new Error(`Plugin build failed: ${build.stderr.toString()}`);
     }
 
     pluginFolder = await mkdtemp(join(tmpdir(), "io-plugin-s3-repo-"));
@@ -73,6 +79,26 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
 
   afterAll(async () => {
     await rm(pluginFolder, { recursive: true, force: true });
+  });
+
+  test("the built JS keeps the API package as a bare import", async () => {
+    const pluginJs = await Bun.file(join(packageRoot, "dist", "src", "S3Plugin.js")).text();
+    expect(pluginJs).toContain('from "@flowscripter/pluggable-io-framework-api"');
+    expect(await Bun.file(join(packageRoot, "dist", "bundle.js")).exists()).toBe(false);
+  });
+
+  test("the package ships JS and declarations, and no bundle", () => {
+    const pack = Bun.spawnSync(["npm", "pack", "--dry-run", "--json", "--ignore-scripts"], {
+      cwd: packageRoot,
+    });
+    expect(pack.exitCode).toBe(0);
+    const [{ files }] = JSON.parse(pack.stdout.toString()) as [{ files: { path: string }[] }];
+    const paths = files.map((file) => file.path);
+    expect(paths).toContain("dist/index.js");
+    expect(paths).toContain("dist/index.d.ts");
+    expect(paths).toContain("dist/src/S3Plugin.d.ts");
+    expect(paths).toContain("index.ts");
+    expect(paths).not.toContain("dist/bundle.js");
   });
 
   test("discovers and instantiates the s3 provider factory through a real import()", async () => {

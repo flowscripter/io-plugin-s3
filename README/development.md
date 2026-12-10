@@ -8,7 +8,8 @@ Test:
 
 `bun test`
 
-Bundle for usage as a
+Build the npm package output (`tsc -p tsconfig.build.json` into `dist/`, with
+declarations) for usage as a
 [dynamic-plugin-framework](https://github.com/flowscripter/dynamic-plugin-framework)
 plugin:
 
