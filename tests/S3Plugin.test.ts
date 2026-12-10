@@ -87,6 +87,13 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
     expect(await Bun.file(join(packageRoot, "dist", "bundle.js")).exists()).toBe(false);
   });
 
+  test("the built plugin declares the API range from the peer dependency", async () => {
+    const builtPlugin = (await import(join(packageRoot, "dist", "src", "S3Plugin.js"))).default;
+    expect(builtPlugin.sharedModules).toEqual({
+      [API_PACKAGE]: packageJson.peerDependencies[API_PACKAGE],
+    });
+  });
+
   test("the package ships JS and declarations, and no bundle", () => {
     const pack = Bun.spawnSync(["npm", "pack", "--dry-run", "--json", "--ignore-scripts"], {
       cwd: packageRoot,
@@ -97,6 +104,7 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
     expect(paths).toContain("dist/index.js");
     expect(paths).toContain("dist/index.d.ts");
     expect(paths).toContain("dist/src/S3Plugin.d.ts");
+    expect(paths).toContain("dist/package.json");
     expect(paths).toContain("index.ts");
     expect(paths).not.toContain("dist/bundle.js");
   }, 60_000);
