@@ -19,32 +19,38 @@
     "url": "git+https://github.com/flowscripter/io-plugin-s3.git"
   },
   "files": [
-    "dist/",
+    "dist",
+    "src",
+    "index.ts",
     "README.md",
     "LICENSE"
   ],
   "type": "module",
-  "module": "dist/bundle.js",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "default": "./dist/bundle.js"
+      "bun": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "bun build index.ts --outdir ./dist --entry-naming bundle.js --target bun --minify --external \"@flowscripter/dynamic-plugin-framework\"",
+    "build": "tsc -p tsconfig.build.json",
     "test": "bun test"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1188.0",
     "@aws-sdk/lib-storage": "^3.1188.0",
-    "@flowscripter/pluggable-io-framework-api": "^3.1.19",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@flowscripter/dynamic-plugin-framework": "^2.3.12",
+    "@flowscripter/pluggable-io-framework-api": "^3.1.19",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.12",
     "oxfmt": "0.82.0",
@@ -52,6 +58,7 @@
   },
   "peerDependencies": {
     "@flowscripter/dynamic-plugin-framework": "*",
+    "@flowscripter/pluggable-io-framework-api": "^3.1.0",
     "typescript": "^7.0.2"
   },
   "pluggable-io-framework": {

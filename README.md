@@ -37,6 +37,14 @@
 
 ## Usage
 
+The package ships `tsc` output with type declarations in `dist/` (Bun
+resolves `index.ts` directly). `@flowscripter/pluggable-io-framework-api` is a
+peer dependency: the host supplies it with `registerSharedModules` from
+[dynamic-plugin-framework](https://github.com/flowscripter/dynamic-plugin-framework),
+and the plugin declares the API range it supports in `sharedModules`, read at
+build time from that peer dependency in `package.json`, so a host which does not
+supply a matching version rejects the plugin.
+
 Install the plugin where a
 [pluggable-io-framework](https://github.com/flowscripter/pluggable-io-framework)
 host discovers plugins, then address objects with `s3://` locations
