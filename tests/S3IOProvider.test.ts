@@ -6,7 +6,12 @@ import {
   PermanentIOError,
   TransientIOError,
 } from "@flowscripter/pluggable-io-framework-api";
-import { S3_PART_SIZE_CONSTRAINTS, S3IOProvider } from "../src/S3IOProvider.ts";
+import {
+  DEFAULT_NATIVE_LOCATOR_EXPIRY_SEC,
+  MAX_NATIVE_LOCATOR_EXPIRY_SEC,
+  S3_PART_SIZE_CONSTRAINTS,
+  S3IOProvider,
+} from "../src/S3IOProvider.ts";
 import { isSafeRelativePath } from "../src/util/s3Key.ts";
 import { createFakeS3, type FakeS3 } from "./fixtures/fakeS3.ts";
 
@@ -605,5 +610,74 @@ describe("S3IOProvider direct transfers", () => {
 
   test("creates its own client from the config", () => {
     expect(new S3IOProvider({ bucket: "bucket", region: "us-east-1" }).bucket).toBe("bucket");
+  });
+});
+
+describe("S3IOProvider getNativeLocator", () => {
+  test("returns a presigned GET URL without making a request", async () => {
+    const { s3, provider } = setup();
+    const url = new URL(await provider.getNativeLocator("/dir/a b.mov"));
+    expect(`${url.origin}${url.pathname}`).toBe("http://s3.test/bucket/dir/a%20b.mov");
+    expect(url.searchParams.get("x-id")).toBe("GetObject");
+    expect(url.searchParams.get("X-Amz-Expires")).toBe(`${DEFAULT_NATIVE_LOCATOR_EXPIRY_SEC}`);
+    expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("host");
+    expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
+    expect(s3.calls).toEqual([]);
+  });
+
+  test("returns a presigned PUT URL with write, creating parent markers", async () => {
+    const { s3, provider } = setup();
+    const url = new URL(
+      await provider.getNativeLocator("dir/sub/out.mp4", { write: true, expiresInSec: 60 }),
+    );
+    expect(url.pathname).toBe("/bucket/dir/sub/out.mp4");
+    expect(url.searchParams.get("x-id")).toBe("PutObject");
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("60");
+    expect([...url.searchParams.keys()].filter((key) => key.includes("checksum"))).toEqual([]);
+    expect([...s3.objects.keys()].sort()).toEqual(["dir/", "dir/sub/"]);
+  });
+
+  test("honours expiresInSec for read locators", async () => {
+    const { provider } = setup();
+    const url = new URL(
+      await provider.getNativeLocator("a.mov", { expiresInSec: MAX_NATIVE_LOCATOR_EXPIRY_SEC }),
+    );
+    expect(url.searchParams.get("X-Amz-Expires")).toBe(`${MAX_NATIVE_LOCATOR_EXPIRY_SEC}`);
+  });
+
+  test("rejects an expiry outside 1 second to 7 days", async () => {
+    const { provider } = setup();
+    for (const expiresInSec of [0, -1, 1.5, MAX_NATIVE_LOCATOR_EXPIRY_SEC + 1]) {
+      await expect(provider.getNativeLocator("a.mov", { expiresInSec })).rejects.toBeInstanceOf(
+        PermanentIOError,
+      );
+    }
+  });
+
+  test("rejects the bucket root and keys that could escape it", async () => {
+    const { s3, provider } = setup();
+    for (const key of ["", "/", "../a.mov", "dir/../../a.mov", "dir/./a.mov", "a\\b", "a\0b"]) {
+      await expect(provider.getNativeLocator(key)).rejects.toBeInstanceOf(PermanentIOError);
+      await expect(provider.getNativeLocator(key, { write: true })).rejects.toBeInstanceOf(
+        PermanentIOError,
+      );
+    }
+    expect(s3.calls).toEqual([]);
+  });
+
+  test("refuses a write locator for a folder", async () => {
+    const { s3, provider } = setup();
+    s3.put("dir/a.mov", "x");
+    await expect(provider.getNativeLocator("dir", { write: true })).rejects.toBeInstanceOf(
+      PermanentIOError,
+    );
+  });
+
+  test("refuses a write locator under an object", async () => {
+    const { s3, provider } = setup();
+    s3.put("dir", "x");
+    await expect(provider.getNativeLocator("dir/a.mov", { write: true })).rejects.toBeInstanceOf(
+      PermanentIOError,
+    );
   });
 });

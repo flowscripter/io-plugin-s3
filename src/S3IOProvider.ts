@@ -2,6 +2,7 @@ import {
   CopyObjectCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
+  GetObjectCommand,
   GetObjectTaggingCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
@@ -10,6 +11,7 @@ import {
   type S3Client,
   type StorageClass,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   type EntryProperties,
   type EntryPropertyChanges,
@@ -43,6 +45,20 @@ export const S3_PART_SIZE_CONSTRAINTS: PartSizeConstraints = {
 };
 
 const DELETE_BATCH_SIZE = 1000;
+
+/** Validity of a native locator when the caller gives no `expiresInSec`. */
+export const DEFAULT_NATIVE_LOCATOR_EXPIRY_SEC = 3600;
+
+/** The longest validity SigV4 allows for a presigned URL: 7 days. */
+export const MAX_NATIVE_LOCATOR_EXPIRY_SEC = 7 * 24 * 3600;
+
+/**
+ * The SDK's default request checksum headers. On a presigned PUT they would
+ * be signed into the URL as the checksum of an empty body, so any upload with
+ * content would fail; leaving them both unhoisted and unsigned drops them
+ * from the URL.
+ */
+const PRESIGN_OMITTED_HEADERS = ["x-amz-checksum-crc32", "x-amz-sdk-checksum-algorithm"];
 
 function containerProperties(): EntryProperties {
   return { size: undefined, lastModified: undefined, isContainer: true, properties: {} };
@@ -404,6 +420,50 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     await this.#createParentMarkers(objectKey);
     await this.#assertNotFolder(objectKey);
     return createWritableHandle(this.#client, this.bucket, objectKey);
+  }
+
+  /**
+   * A presigned `https://` URL for the object at `key`: `GET` by default,
+   * `PUT` with `write: true`. It is valid for `expiresInSec` seconds (default
+   * {@link DEFAULT_NATIVE_LOCATOR_EXPIRY_SEC}, at most
+   * {@link MAX_NATIVE_LOCATOR_EXPIRY_SEC}). Signing makes no request, so a
+   * read locator does not check that the object exists. A write locator
+   * first creates the parent folder markers and fails if `key` is a folder,
+   * as {@link getWritableStream} does. The bucket root and keys with `.` or
+   * `..` segments, backslashes or NUL are refused, since a tool or proxy
+   * that normalises the URL path would request a different key.
+   */
+  public async getNativeLocator(
+    key: string,
+    opts?: { write?: boolean; expiresInSec?: number },
+  ): Promise<string> {
+    const objectKey = normalizeS3Key(key);
+    if (objectKey === "" || !isSafeRelativePath(objectKey)) {
+      throw new PermanentIOError(`No native locator for s3://${this.bucket}/${objectKey}`);
+    }
+    const expiresIn = opts?.expiresInSec ?? DEFAULT_NATIVE_LOCATOR_EXPIRY_SEC;
+    if (
+      !Number.isInteger(expiresIn) ||
+      expiresIn < 1 ||
+      expiresIn > MAX_NATIVE_LOCATOR_EXPIRY_SEC
+    ) {
+      throw new PermanentIOError(
+        `expiresInSec must be a whole number from 1 to ${MAX_NATIVE_LOCATOR_EXPIRY_SEC}, not ${expiresIn}`,
+      );
+    }
+    const input = { Bucket: this.bucket, Key: objectKey };
+    if (opts?.write) {
+      await this.#createParentMarkers(objectKey);
+      await this.#assertNotFolder(objectKey);
+    }
+    const command = opts?.write ? new PutObjectCommand(input) : new GetObjectCommand(input);
+    return this.#call(`Presign s3://${this.bucket}/${objectKey}`, () =>
+      getSignedUrl(this.#client, command, {
+        expiresIn,
+        unhoistableHeaders: new Set(PRESIGN_OMITTED_HEADERS),
+        unsignableHeaders: new Set(PRESIGN_OMITTED_HEADERS),
+      }),
+    );
   }
 
   public getPartSizeConstraints(_totalSize: number): PartSizeConstraints {

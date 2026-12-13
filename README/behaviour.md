@@ -105,6 +105,31 @@ objects it did not copy are never deleted. A folder is not moved onto a
 folder that has anything other than its marker in it. Transfers from or to the bucket
 root, or into the source itself, are refused.
 
+## Native Locators
+
+`getNativeLocator(key, { write, expiresInSec })` returns a presigned
+`https://` (or, with an `http://` endpoint, `http://`) URL that a native tool
+such as ffprobe, mediainfo or curl can open itself, so no bytes pass through
+the host process:
+
+- Without `write` it is presigned for `GET`, so a tool can also send `Range`
+  requests. Signing makes no request, so the object need not exist yet.
+- With `write: true` it is presigned for `PUT`. As with `getWritableStream`,
+  the parent folder markers are created first, and it fails with
+  `PermanentIOError` when `key` is a folder or a parent is an object. The
+  URL carries no checksum, so the body can be anything.
+- `expiresInSec` defaults to 3600 (one hour) and must be a whole number from
+  1 to 604800 (7 days, the SigV4 maximum); anything else is a
+  `PermanentIOError`. Temporary credentials (`sessionToken`) end the URL's
+  validity when they expire, whichever is sooner.
+- The bucket root and keys with `.` or `..` segments, backslashes or NUL
+  are refused with `PermanentIOError` (the same keys `list` skips as
+  unsafe), since a tool or proxy that normalises the URL path would request
+  a different key.
+
+A presigned URL in a child process's argv is visible to other local users
+through `ps`; use `io-gateway-http` instead where that matters.
+
 ## Errors
 
 Failures without a response, timeouts, throttling, server errors and errors
