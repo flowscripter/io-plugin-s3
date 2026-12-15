@@ -1,6 +1,6 @@
 {
   "name": "@flowscripter/io-plugin-s3",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Amazon S3 source/sink plugin for pluggable-io-framework",
   "keywords": [
     "aws",
@@ -44,18 +44,18 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1188.0",
-    "@aws-sdk/lib-storage": "^3.1188.0",
-    "@aws-sdk/s3-request-presigner": "^3.1188.0",
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/lib-storage": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@flowscripter/dynamic-plugin-framework": "^2.3.12",
+    "@flowscripter/dynamic-plugin-framework": "^2.3.13",
     "@flowscripter/pluggable-io-framework-api": "^3.2.0",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.12",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0"
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0"
   },
   "peerDependencies": {
     "@flowscripter/dynamic-plugin-framework": "*",
