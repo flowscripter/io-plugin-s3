@@ -30,6 +30,10 @@
 - The multipart writer is resumable: its token holds the upload id and
   completed parts, and resuming confirms them with `ListParts`.
 - Server-side `CopyObject` for copies and moves within a bucket.
+- `getNativeLocator` returns a presigned `GET` URL (or `PUT` with
+  `write: true`) for native tools, valid for `expiresInSec` (default one
+  hour, at most 7 days), see
+  [behaviour](./README/behaviour.md#native-locators).
 - `getProperties` reports size, last modified, content type, etag, storage
   class and tags; `setProperties` changes content type, storage class and
   tags, keeping the object's encryption settings and content headers but not
