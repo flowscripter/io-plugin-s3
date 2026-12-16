@@ -21,7 +21,7 @@ with `dir/`, and the empty key is the whole bucket. Folders use zero-byte
 - Direct copies and moves create the markers of the destination's parents
   before copying.
 - A key is never both a file and a folder, as on a local filesystem. A
-  write, `createContainer` or direct transfer fails with `PermanentIOError`
+  write, `createContainer` or direct transfer fails with [`PermanentIOError`](https://flowscripter.github.io/pluggable-io-framework-api/classes/PermanentIOError.html)
   when a parent folder it needs is an object (`p/x/y.txt` when `p/x` is an
   object), and a write fails when its key is a folder (writing `p` when
   objects or a marker exist under `p/`). `createContainer` fails when the
@@ -30,7 +30,7 @@ with `dir/`, and the empty key is the whole bucket. Folders use zero-byte
   existing folder is merged into it, like `cp -r`. A folder moved onto an
   existing folder replaces it when that folder is empty (only its `key/`
   marker), like a local directory rename, and fails with
-  `PermanentIOError`, changing nothing, when it has anything in it.
+  [`PermanentIOError`](https://flowscripter.github.io/pluggable-io-framework-api/classes/PermanentIOError.html), changing nothing, when it has anything in it.
 - `getProperties` reports a key as a container when it has no object of its
   own but has objects (or only its marker) under it.
 - `list` without `recursive` reports direct children, with sub-prefixes and
@@ -116,14 +116,14 @@ the host process:
   requests. Signing makes no request, so the object need not exist yet.
 - With `write: true` it is presigned for `PUT`. As with `getWritableStream`,
   the parent folder markers are created first, and it fails with
-  `PermanentIOError` when `key` is a folder or a parent is an object. The
+  [`PermanentIOError`](https://flowscripter.github.io/pluggable-io-framework-api/classes/PermanentIOError.html) when `key` is a folder or a parent is an object. The
   URL carries no checksum, so the body can be anything.
 - `expiresInSec` defaults to 3600 (one hour) and must be a whole number from
   1 to 604800 (7 days, the SigV4 maximum); anything else is a
-  `PermanentIOError`. Temporary credentials (`sessionToken`) end the URL's
+  [`PermanentIOError`](https://flowscripter.github.io/pluggable-io-framework-api/classes/PermanentIOError.html). Temporary credentials (`sessionToken`) end the URL's
   validity when they expire, whichever is sooner.
 - The bucket root and keys with `.` or `..` segments, backslashes or NUL
-  are refused with `PermanentIOError` (the same keys `list` skips as
+  are refused with [`PermanentIOError`](https://flowscripter.github.io/pluggable-io-framework-api/classes/PermanentIOError.html) (the same keys `list` skips as
   unsafe), since a tool or proxy that normalises the URL path would request
   a different key.
 
@@ -133,5 +133,5 @@ through `ps`; use `io-gateway-http` instead where that matters.
 ## Errors
 
 Failures without a response, timeouts, throttling, server errors and errors
-the SDK marks retryable are reported as `TransientIOError`, so the
-framework retries them; other failures are `PermanentIOError`.
+the SDK marks retryable are reported as [`TransientIOError`](https://flowscripter.github.io/pluggable-io-framework-api/classes/TransientIOError.html), so the
+framework retries them; other failures are [`PermanentIOError`](https://flowscripter.github.io/pluggable-io-framework-api/classes/PermanentIOError.html).
