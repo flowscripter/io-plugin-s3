@@ -23,7 +23,7 @@
   parent `key/` markers, `list` reports folders as a local listing would,
   `delete` removes a folder's marker and everything under it, and a key is
   never made both a file and a folder (see [Behaviour](README/behaviour.md)).
-- Readable handles are `RangeReadable` through ranged `GetObject` requests.
+- Readable handles are [`RangeReadable`](https://flowscripter.github.io/pluggable-io-framework-api/interfaces/RangeReadable.html) through ranged `GetObject` requests.
 - Writes stream through the SDK's `Upload`, and multipart transfers use a
   real S3 multipart upload within S3's limits (5 MiB to 5 GiB parts, at most
   10000 parts).
@@ -43,7 +43,7 @@
 
 The package ships `tsc` output with type declarations in `dist/` (Bun
 resolves `index.ts` directly). `@flowscripter/pluggable-io-framework-api` is a
-peer dependency: the host supplies it with `registerSharedModules` from
+peer dependency: the host supplies it with [`registerSharedModules`](https://flowscripter.github.io/dynamic-plugin-framework/functions/registerSharedModules.html) from
 [dynamic-plugin-framework](https://github.com/flowscripter/dynamic-plugin-framework),
 and the plugin declares the API range it supports in `sharedModules`, read at
 build time from that peer dependency in `package.json`, so a host which does not
