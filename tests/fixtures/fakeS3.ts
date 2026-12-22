@@ -12,6 +12,31 @@ interface StoredObject {
   lastModified: Date;
 }
 
+/** The fields of the SDK command inputs that the fake reads; each handler uses its own subset. */
+interface CommandInput {
+  Bucket: string;
+  Key: string;
+  Body?: unknown;
+  ContentType?: string;
+  StorageClass?: string;
+  Metadata?: Record<string, string>;
+  Range?: string;
+  Tagging: { TagSet: { Key: string; Value: string }[] };
+  CopySource: string;
+  CopySourceIfMatch?: string;
+  Delete: { Objects: { Key: string }[] };
+  Prefix?: string;
+  StartAfter?: string;
+  Delimiter?: string;
+  ContinuationToken?: string;
+  MaxKeys?: number;
+  UploadId: string;
+  PartNumber: number;
+  PartNumberMarker?: string;
+  MultipartUpload: { Parts: { PartNumber: number }[] };
+  [name: string]: unknown;
+}
+
 interface MultipartUpload {
   key: string;
   parts: Map<number, { data: Uint8Array; etag: string }>;
@@ -71,7 +96,7 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
     "BucketKeyEnabled",
   ];
 
-  const handlers: Record<string, (input: any) => Promise<unknown>> = {
+  const handlers: Record<string, (input: CommandInput) => Promise<unknown>> = {
     async HeadObjectCommand(input) {
       const object = objects.get(input.Key);
       if (!object) throw notFound();
@@ -242,7 +267,7 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
     }
     const handler = handlers[name];
     if (!handler) throw new Error(`fake S3 does not handle ${name}`);
-    return handler(command.input);
+    return handler(command.input as CommandInput);
   }) as S3Client["send"];
 
   return {
