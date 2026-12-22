@@ -31,7 +31,12 @@ import { createMultipartWriter } from "./stream/createMultipartWriter.ts";
 import { createReadableHandle } from "./stream/createReadableHandle.ts";
 import { createWritableHandle } from "./stream/createWritableHandle.ts";
 import { createS3Client } from "./util/createS3Client.ts";
-import { containerPrefix, isSafeRelativePath, joinS3Key, normalizeS3Key } from "./util/s3Key.ts";
+import {
+  containerPrefix,
+  isSafeRelativePath,
+  joinS3Key,
+  normalizeS3Key,
+} from "./util/s3Key.ts";
 import { isNotFound, toIOError } from "./util/toIOError.ts";
 
 const MIB = 1024 * 1024;
@@ -58,10 +63,18 @@ export const MAX_NATIVE_LOCATOR_EXPIRY_SEC = 7 * 24 * 3600;
  * content would fail; leaving them both unhoisted and unsigned drops them
  * from the URL.
  */
-const PRESIGN_OMITTED_HEADERS = ["x-amz-checksum-crc32", "x-amz-sdk-checksum-algorithm"];
+const PRESIGN_OMITTED_HEADERS = [
+  "x-amz-checksum-crc32",
+  "x-amz-sdk-checksum-algorithm",
+];
 
 function containerProperties(): EntryProperties {
-  return { size: undefined, lastModified: undefined, isContainer: true, properties: {} };
+  return {
+    size: undefined,
+    lastModified: undefined,
+    isContainer: true,
+    properties: {},
+  };
 }
 
 /**
@@ -75,7 +88,10 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   readonly #config: S3Config;
   readonly #client: S3Client;
 
-  public constructor(config: S3Config, client: S3Client = createS3Client(config)) {
+  public constructor(
+    config: S3Config,
+    client: S3Client = createS3Client(config),
+  ) {
     this.#config = config;
     this.#client = client;
   }
@@ -116,7 +132,9 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
         properties: {
           etag: head.ETag,
           storageClass: head.StorageClass ?? "STANDARD",
-          tags: Object.fromEntries((tagging.TagSet ?? []).map((tag) => [tag.Key, tag.Value])),
+          tags: Object.fromEntries(
+            (tagging.TagSet ?? []).map((tag) => [tag.Key, tag.Value]),
+          ),
         },
       };
     } catch (error) {
@@ -124,19 +142,23 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
         throw toIOError(error, `HeadObject s3://${this.bucket}/${objectKey}`);
       }
     }
-    const listing = await this.#call(`ListObjectsV2 s3://${this.bucket}/${objectKey}`, () =>
-      this.#client.send(
-        new ListObjectsV2Command({
-          Bucket: this.bucket,
-          Prefix: containerPrefix(objectKey),
-          MaxKeys: 1,
-        }),
-      ),
+    const listing = await this.#call(
+      `ListObjectsV2 s3://${this.bucket}/${objectKey}`,
+      () =>
+        this.#client.send(
+          new ListObjectsV2Command({
+            Bucket: this.bucket,
+            Prefix: containerPrefix(objectKey),
+            MaxKeys: 1,
+          }),
+        ),
     );
     if ((listing.KeyCount ?? 0) > 0) {
       return containerProperties();
     }
-    throw new PermanentIOError(`s3://${this.bucket}/${objectKey} does not exist`);
+    throw new PermanentIOError(
+      `s3://${this.bucket}/${objectKey} does not exist`,
+    );
   }
 
   /**
@@ -159,9 +181,14 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     const call = this.#call.bind(this);
     const client = this.#client;
     const bucket = this.bucket;
-    async function* generate(): AsyncGenerator<{ path: string; properties: EntryProperties }> {
+    async function* generate(): AsyncGenerator<{
+      path: string;
+      properties: EntryProperties;
+    }> {
       const folders = new Set<string>();
-      function* folder(path: string): Generator<{ path: string; properties: EntryProperties }> {
+      function* folder(
+        path: string,
+      ): Generator<{ path: string; properties: EntryProperties }> {
         if (folders.has(path)) return;
         folders.add(path);
         if (isSafeRelativePath(path) && (!regex || regex.test(path))) {
@@ -181,7 +208,9 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
           ),
         );
         for (const common of page.CommonPrefixes ?? []) {
-          const path = normalizeS3Key((common.Prefix ?? "").slice(prefix.length));
+          const path = normalizeS3Key(
+            (common.Prefix ?? "").slice(prefix.length),
+          );
           if (path !== "") yield* folder(path);
         }
         for (const object of page.Contents ?? []) {
@@ -196,14 +225,18 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
             yield* folder(path);
             continue;
           }
-          if (!isSafeRelativePath(path) || (regex && !regex.test(path))) continue;
+          if (!isSafeRelativePath(path) || (regex && !regex.test(path)))
+            continue;
           yield {
             path,
             properties: {
               size: object.Size,
               lastModified: object.LastModified,
               isContainer: false,
-              properties: { etag: object.ETag, storageClass: object.StorageClass ?? "STANDARD" },
+              properties: {
+                etag: object.ETag,
+                storageClass: object.StorageClass ?? "STANDARD",
+              },
             },
           };
         }
@@ -221,16 +254,24 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
    * It does not keep the object's ACL. S3 sets `lastModified` itself, so it
    * cannot be changed.
    */
-  public async setProperties(key: string, changes: EntryPropertyChanges): Promise<void> {
+  public async setProperties(
+    key: string,
+    changes: EntryPropertyChanges,
+  ): Promise<void> {
     if (changes.lastModified !== undefined) {
       throw new PermanentIOError("S3 does not allow lastModified to be set");
     }
     const properties = s3SettablePropertySchema.parse(changes.properties ?? {});
     const objectKey = normalizeS3Key(key);
     const target = `s3://${this.bucket}/${objectKey}`;
-    if (changes.contentType !== undefined || properties.storageClass !== undefined) {
+    if (
+      changes.contentType !== undefined ||
+      properties.storageClass !== undefined
+    ) {
       const head = await this.#call(`HeadObject ${target}`, () =>
-        this.#client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: objectKey })),
+        this.#client.send(
+          new HeadObjectCommand({ Bucket: this.bucket, Key: objectKey }),
+        ),
       );
       await this.#call(`CopyObject ${target}`, () =>
         this.#client.send(
@@ -252,8 +293,7 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
             SSEKMSKeyId: head.SSEKMSKeyId,
             BucketKeyEnabled: head.BucketKeyEnabled,
             StorageClass: (properties.storageClass ?? head.StorageClass) as
-              | StorageClass
-              | undefined,
+              StorageClass | undefined,
           }),
         ),
       );
@@ -266,7 +306,10 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
             Bucket: this.bucket,
             Key: objectKey,
             Tagging: {
-              TagSet: Object.entries(tags).map(([Key, Value]) => ({ Key, Value })),
+              TagSet: Object.entries(tags).map(([Key, Value]) => ({
+                Key,
+                Value,
+              })),
             },
           }),
         ),
@@ -282,10 +325,14 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   public async delete(key: string): Promise<void> {
     const objectKey = normalizeS3Key(key);
     if (objectKey === "") {
-      throw new PermanentIOError(`Refusing to delete every object in bucket ${this.bucket}`);
+      throw new PermanentIOError(
+        `Refusing to delete every object in bucket ${this.bucket}`,
+      );
     }
     await this.#call(`DeleteObject s3://${this.bucket}/${objectKey}`, () =>
-      this.#client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: objectKey })),
+      this.#client.send(
+        new DeleteObjectCommand({ Bucket: this.bucket, Key: objectKey }),
+      ),
     );
     let batch: string[] = [];
     const flush = async () => {
@@ -303,14 +350,16 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     const prefix = containerPrefix(objectKey);
     let token: string | undefined;
     do {
-      const page = await this.#call(`ListObjectsV2 s3://${this.bucket}/${prefix}`, () =>
-        this.#client.send(
-          new ListObjectsV2Command({
-            Bucket: this.bucket,
-            Prefix: prefix,
-            ContinuationToken: token,
-          }),
-        ),
+      const page = await this.#call(
+        `ListObjectsV2 s3://${this.bucket}/${prefix}`,
+        () =>
+          this.#client.send(
+            new ListObjectsV2Command({
+              Bucket: this.bucket,
+              Prefix: prefix,
+              ContinuationToken: token,
+            }),
+          ),
       );
       for (const object of page.Contents ?? []) {
         batch.push(object.Key ?? "");
@@ -352,11 +401,17 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     const marker = `${folder}/`;
     if (await this.#objectExists(marker)) return;
     if (await this.#objectExists(folder)) {
-      throw new PermanentIOError(`s3://${this.bucket}/${folder} is a file, not a folder`);
+      throw new PermanentIOError(
+        `s3://${this.bucket}/${folder} is a file, not a folder`,
+      );
     }
     await this.#call(`PutObject s3://${this.bucket}/${marker}`, () =>
       this.#client.send(
-        new PutObjectCommand({ Bucket: this.bucket, Key: marker, Body: new Uint8Array() }),
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: marker,
+          Body: new Uint8Array(),
+        }),
       ),
     );
   }
@@ -364,16 +419,21 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   /** Fails if `objectKey` is a folder, as writing a file over a local directory does. */
   async #assertNotFolder(objectKey: string): Promise<void> {
     if (await this.#hasChildren(objectKey)) {
-      throw new PermanentIOError(`s3://${this.bucket}/${objectKey} is a folder, not a file`);
+      throw new PermanentIOError(
+        `s3://${this.bucket}/${objectKey} is a folder, not a file`,
+      );
     }
   }
 
   async #objectExists(objectKey: string): Promise<boolean> {
     try {
-      await this.#client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: objectKey }));
+      await this.#client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: objectKey }),
+      );
       return true;
     } catch (error) {
-      if (!isNotFound(error)) throw toIOError(error, `HeadObject s3://${this.bucket}/${objectKey}`);
+      if (!isNotFound(error))
+        throw toIOError(error, `HeadObject s3://${this.bucket}/${objectKey}`);
       return false;
     }
   }
@@ -381,10 +441,16 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   /** True when any object, a marker included, has a key under `objectKey/`. */
   async #hasChildren(objectKey: string): Promise<boolean> {
     const prefix = containerPrefix(objectKey);
-    const listing = await this.#call(`ListObjectsV2 s3://${this.bucket}/${prefix}`, () =>
-      this.#client.send(
-        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1 }),
-      ),
+    const listing = await this.#call(
+      `ListObjectsV2 s3://${this.bucket}/${prefix}`,
+      () =>
+        this.#client.send(
+          new ListObjectsV2Command({
+            Bucket: this.bucket,
+            Prefix: prefix,
+            MaxKeys: 1,
+          }),
+        ),
     );
     return (listing.KeyCount ?? 0) > 0;
   }
@@ -392,15 +458,17 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   /** True when any object other than the `objectKey/` marker has a key under `objectKey/`. */
   async #hasContent(objectKey: string): Promise<boolean> {
     const prefix = containerPrefix(objectKey);
-    const listing = await this.#call(`ListObjectsV2 s3://${this.bucket}/${prefix}`, () =>
-      this.#client.send(
-        new ListObjectsV2Command({
-          Bucket: this.bucket,
-          Prefix: prefix,
-          StartAfter: prefix,
-          MaxKeys: 1,
-        }),
-      ),
+    const listing = await this.#call(
+      `ListObjectsV2 s3://${this.bucket}/${prefix}`,
+      () =>
+        this.#client.send(
+          new ListObjectsV2Command({
+            Bucket: this.bucket,
+            Prefix: prefix,
+            StartAfter: prefix,
+            MaxKeys: 1,
+          }),
+        ),
     );
     return (listing.KeyCount ?? 0) > 0;
   }
@@ -415,7 +483,9 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
    * Creates the parent folder markers, then streams the object. Fails if
    * `key` is a folder or a parent is an object (a file).
    */
-  public async getWritableStream(key: string): Promise<StreamHandle<PayloadKind.Js>> {
+  public async getWritableStream(
+    key: string,
+  ): Promise<StreamHandle<PayloadKind.Js>> {
     const objectKey = normalizeS3Key(key);
     await this.#createParentMarkers(objectKey);
     await this.#assertNotFolder(objectKey);
@@ -439,7 +509,9 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
   ): Promise<string> {
     const objectKey = normalizeS3Key(key);
     if (objectKey === "" || !isSafeRelativePath(objectKey)) {
-      throw new PermanentIOError(`No native locator for s3://${this.bucket}/${objectKey}`);
+      throw new PermanentIOError(
+        `No native locator for s3://${this.bucket}/${objectKey}`,
+      );
     }
     const expiresIn = opts?.expiresInSec ?? DEFAULT_NATIVE_LOCATOR_EXPIRY_SEC;
     if (
@@ -456,7 +528,9 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
       await this.#createParentMarkers(objectKey);
       await this.#assertNotFolder(objectKey);
     }
-    const command = opts?.write ? new PutObjectCommand(input) : new GetObjectCommand(input);
+    const command = opts?.write
+      ? new PutObjectCommand(input)
+      : new GetObjectCommand(input);
     return this.#call(`Presign s3://${this.bucket}/${objectKey}`, () =>
       getSignedUrl(this.#client, command, {
         expiresIn,
@@ -481,7 +555,12 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     opts?: { resume?: ResumeToken },
   ): MultipartWriter<PayloadKind.Js> & ResumableWritable {
     const objectKey = normalizeS3Key(key);
-    const writer = createMultipartWriter(this.#client, this.bucket, objectKey, opts?.resume);
+    const writer = createMultipartWriter(
+      this.#client,
+      this.bucket,
+      objectKey,
+      opts?.resume,
+    );
     const write = writer.write.bind(writer);
     writer.write = async (parts) => {
       await this.#createParentMarkers(objectKey);
@@ -531,11 +610,17 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     await this.#transfer(sourceKey, destKey, true);
   }
 
-  async #transfer(sourceKey: string, destKey: string, move: boolean): Promise<void> {
+  async #transfer(
+    sourceKey: string,
+    destKey: string,
+    move: boolean,
+  ): Promise<void> {
     const source = normalizeS3Key(sourceKey);
     const dest = normalizeS3Key(destKey);
     if (source === "" || dest === "") {
-      throw new PermanentIOError(`Refusing to transfer to or from the root of ${this.bucket}`);
+      throw new PermanentIOError(
+        `Refusing to transfer to or from the root of ${this.bucket}`,
+      );
     }
     if (dest === source || dest.startsWith(containerPrefix(source))) {
       throw new PermanentIOError(
@@ -545,14 +630,20 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
     const sourceIsObject = await this.#objectExists(source);
     const sourceIsFolder = await this.#hasChildren(source);
     if (!sourceIsObject && !sourceIsFolder) {
-      throw new PermanentIOError(`s3://${this.bucket}/${source} does not exist`);
+      throw new PermanentIOError(
+        `s3://${this.bucket}/${source} does not exist`,
+      );
     }
     if (sourceIsObject) await this.#assertNotFolder(dest);
     if (sourceIsFolder && (await this.#objectExists(dest))) {
-      throw new PermanentIOError(`s3://${this.bucket}/${dest} is a file, not a folder`);
+      throw new PermanentIOError(
+        `s3://${this.bucket}/${dest} is a file, not a folder`,
+      );
     }
     if (move && sourceIsFolder && (await this.#hasContent(dest))) {
-      throw new PermanentIOError(`s3://${this.bucket}/${dest} is a folder that is not empty`);
+      throw new PermanentIOError(
+        `s3://${this.bucket}/${dest} is a folder that is not empty`,
+      );
     }
     await this.#createParentMarkers(dest);
     let copied: string[] = [];
@@ -580,19 +671,23 @@ export class S3IOProvider implements IOProvider<PayloadKind.Js> {
       if (copied.length === DELETE_BATCH_SIZE) await deleteCopied();
     };
     if (sourceIsObject) {
-      await this.#call(`CopyObject s3://${this.bucket}/${source}`, () => copy(source, dest));
+      await this.#call(`CopyObject s3://${this.bucket}/${source}`, () =>
+        copy(source, dest),
+      );
     }
     const prefix = containerPrefix(source);
     let token: string | undefined;
     do {
-      const page = await this.#call(`ListObjectsV2 s3://${this.bucket}/${prefix}`, () =>
-        this.#client.send(
-          new ListObjectsV2Command({
-            Bucket: this.bucket,
-            Prefix: prefix,
-            ContinuationToken: token,
-          }),
-        ),
+      const page = await this.#call(
+        `ListObjectsV2 s3://${this.bucket}/${prefix}`,
+        () =>
+          this.#client.send(
+            new ListObjectsV2Command({
+              Bucket: this.bucket,
+              Prefix: prefix,
+              ContinuationToken: token,
+            }),
+          ),
       );
       for (const object of page.Contents ?? []) {
         const key = object.Key ?? "";

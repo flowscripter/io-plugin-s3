@@ -24,7 +24,12 @@ describe("s3IOProviderFactory", () => {
   test("creates an S3IOProvider", async () => {
     const provider = await s3IOProviderFactory.createProvider(
       { bucket: "media", region: "us-east-1" },
-      { resolver: { createProviderForLocation: () => Promise.reject(new Error("not used")) } },
+      {
+        resolver: {
+          createProviderForLocation: () =>
+            Promise.reject(new Error("not used")),
+        },
+      },
     );
     expect(provider).toBeInstanceOf(S3IOProvider);
     await provider[Symbol.asyncDispose]();

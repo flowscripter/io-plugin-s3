@@ -13,8 +13,12 @@ export const s3LocationSchema = s3ConfigSchema
     filename: z.string().optional(),
     pattern: z.string().optional(),
   })
-  .refine((location) => location.filename === undefined || location.pattern === undefined, {
-    message: "filename and pattern are mutually exclusive",
-  });
+  .refine(
+    (location) =>
+      location.filename === undefined || location.pattern === undefined,
+    {
+      message: "filename and pattern are mutually exclusive",
+    },
+  );
 
 export type S3Location = z.infer<typeof s3LocationSchema>;

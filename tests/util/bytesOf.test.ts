@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { type Item, PayloadKind } from "@flowscripter/pluggable-io-framework-api";
+import {
+  type Item,
+  PayloadKind,
+} from "@flowscripter/pluggable-io-framework-api";
 import { bytesOf } from "../../src/util/bytesOf.ts";
 
 describe("bytesOf", () => {
@@ -8,7 +11,10 @@ describe("bytesOf", () => {
       start(controller) {
         for (const text of ["ab", "c"]) {
           controller.enqueue({
-            payload: { kind: PayloadKind.Js, data: new TextEncoder().encode(text) },
+            payload: {
+              kind: PayloadKind.Js,
+              data: new TextEncoder().encode(text),
+            },
           });
         }
         controller.close();

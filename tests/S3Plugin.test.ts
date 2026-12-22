@@ -25,9 +25,13 @@ const API_PACKAGE = "@flowscripter/pluggable-io-framework-api";
 // The plugin declares the API package in `sharedModules`, so a host must supply it
 // before loading the plugin, as flowscripter-io-cli does at startup.
 const installedApiVersion: string = (
-  await Bun.file(join(packageRoot, "node_modules", API_PACKAGE, "package.json")).json()
+  await Bun.file(
+    join(packageRoot, "node_modules", API_PACKAGE, "package.json"),
+  ).json()
 ).version;
-registerSharedModules({ [API_PACKAGE]: { version: installedApiVersion, exports: ioApi } });
+registerSharedModules({
+  [API_PACKAGE]: { version: installedApiVersion, exports: ioApi },
+});
 
 describe("s3Plugin", () => {
   test("registers the s3 provider factory on the provider factory extension point", async () => {
@@ -41,13 +45,18 @@ describe("s3Plugin", () => {
 
 describe("shared modules", () => {
   test("declares the API package range, matching the peer dependency", () => {
-    expect(s3Plugin.sharedModules?.[API_PACKAGE]).toBe(packageJson.peerDependencies[API_PACKAGE]);
+    expect(s3Plugin.sharedModules?.[API_PACKAGE]).toBe(
+      packageJson.peerDependencies[API_PACKAGE],
+    );
   });
 
   test("the declared range accepts the installed API version", () => {
-    expect(Bun.semver.satisfies(installedApiVersion, s3Plugin.sharedModules![API_PACKAGE]!)).toBe(
-      true,
-    );
+    expect(
+      Bun.semver.satisfies(
+        installedApiVersion,
+        s3Plugin.sharedModules![API_PACKAGE]!,
+      ),
+    ).toBe(true);
   });
 });
 
@@ -70,7 +79,9 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
       {
         pluginId: "io-plugin-s3",
         bundlePath,
-        extensionPoints: [PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT],
+        extensionPoints: [
+          PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT,
+        ],
         name: "io-plugin-s3",
         version: "0.1.0",
       },
@@ -82,24 +93,37 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
   });
 
   test("the built JS keeps the API package as a bare import", async () => {
-    const pluginJs = await Bun.file(join(packageRoot, "dist", "src", "S3Plugin.js")).text();
-    expect(pluginJs).toContain('from "@flowscripter/pluggable-io-framework-api"');
-    expect(await Bun.file(join(packageRoot, "dist", "bundle.js")).exists()).toBe(false);
+    const pluginJs = await Bun.file(
+      join(packageRoot, "dist", "src", "S3Plugin.js"),
+    ).text();
+    expect(pluginJs).toContain(
+      'from "@flowscripter/pluggable-io-framework-api"',
+    );
+    expect(
+      await Bun.file(join(packageRoot, "dist", "bundle.js")).exists(),
+    ).toBe(false);
   });
 
   test("the built plugin declares the API range from the peer dependency", async () => {
-    const builtPlugin = (await import(join(packageRoot, "dist", "src", "S3Plugin.js"))).default;
+    const builtPlugin = (
+      await import(join(packageRoot, "dist", "src", "S3Plugin.js"))
+    ).default;
     expect(builtPlugin.sharedModules).toEqual({
       [API_PACKAGE]: packageJson.peerDependencies[API_PACKAGE],
     });
   });
 
   test("the package ships JS and declarations, and no bundle", () => {
-    const pack = Bun.spawnSync(["npm", "pack", "--dry-run", "--json", "--ignore-scripts"], {
-      cwd: packageRoot,
-    });
+    const pack = Bun.spawnSync(
+      ["npm", "pack", "--dry-run", "--json", "--ignore-scripts"],
+      {
+        cwd: packageRoot,
+      },
+    );
     expect(pack.exitCode).toBe(0);
-    const [{ files }] = JSON.parse(pack.stdout.toString()) as [{ files: { path: string }[] }];
+    const [{ files }] = JSON.parse(pack.stdout.toString()) as [
+      { files: { path: string }[] },
+    ];
     const paths = files.map((file) => file.path);
     expect(paths).toContain("dist/index.js");
     expect(paths).toContain("dist/index.d.ts");
@@ -111,7 +135,9 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
 
   test("discovers and instantiates the s3 provider factory through a real import()", async () => {
     const pluginManager = new DefaultPluginManager([repository]);
-    await pluginManager.registerExtensions(PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT);
+    await pluginManager.registerExtensions(
+      PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT,
+    );
 
     const extensions = await pluginManager.getRegisteredExtensions(
       PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT,
@@ -124,9 +150,14 @@ describe("dynamic loading via dynamic-plugin-framework", () => {
     expect(typeof factory.createProvider).toBe("function");
 
     expect(factory.protocol).toBe("s3");
-    const config = factory.configSchema.parse({ bucket: "media", region: "us-east-1" });
+    const config = factory.configSchema.parse({
+      bucket: "media",
+      region: "us-east-1",
+    });
     const provider = await factory.createProvider(config, {
-      resolver: { createProviderForLocation: () => Promise.reject(new Error("not used")) },
+      resolver: {
+        createProviderForLocation: () => Promise.reject(new Error("not used")),
+      },
     });
     expect(provider.kind).toBe(PayloadKind.Js);
 
@@ -142,9 +173,15 @@ describe("NpmPluginRepository discovery", () => {
     // consumer CLI's local plugin store: a scoped package directory inside
     // some nodeModulesPath, discoverable by NpmPluginRepository without any
     // npm install/publish involved.
-    nodeModulesPath = await mkdtemp(join(tmpdir(), "io-plugin-s3-npm-repo-test-"));
+    nodeModulesPath = await mkdtemp(
+      join(tmpdir(), "io-plugin-s3-npm-repo-test-"),
+    );
     await mkdir(join(nodeModulesPath, "@flowscripter"), { recursive: true });
-    await symlink(packageRoot, join(nodeModulesPath, "@flowscripter", "io-plugin-s3"), "junction");
+    await symlink(
+      packageRoot,
+      join(nodeModulesPath, "@flowscripter", "io-plugin-s3"),
+      "junction",
+    );
   });
 
   afterAll(async () => {
@@ -158,7 +195,9 @@ describe("NpmPluginRepository discovery", () => {
     });
 
     const pluginManager = new DefaultPluginManager([repository]);
-    await pluginManager.registerExtensions(PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT);
+    await pluginManager.registerExtensions(
+      PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT,
+    );
     const extensions = await pluginManager.getRegisteredExtensions(
       PLUGGABLE_IO_FRAMEWORK_PROVIDER_FACTORY_EXTENSION_POINT,
     );

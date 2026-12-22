@@ -1,4 +1,7 @@
-import { PermanentIOError, TransientIOError } from "@flowscripter/pluggable-io-framework-api";
+import {
+  PermanentIOError,
+  TransientIOError,
+} from "@flowscripter/pluggable-io-framework-api";
 
 interface SdkError {
   readonly name?: string;

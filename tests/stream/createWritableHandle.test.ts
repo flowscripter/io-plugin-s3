@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type Item, PayloadKind, TransientIOError } from "@flowscripter/pluggable-io-framework-api";
+import {
+  type Item,
+  PayloadKind,
+  TransientIOError,
+} from "@flowscripter/pluggable-io-framework-api";
 import { createWritableHandle } from "../../src/stream/createWritableHandle.ts";
 import { createFakeS3 } from "../fixtures/fakeS3.ts";
 
@@ -11,7 +15,9 @@ describe("createWritableHandle", () => {
   test("a small body is uploaded with one PutObject", async () => {
     const s3 = createFakeS3();
     const handle = createWritableHandle(s3.client, "bucket", "a.txt");
-    const writer = (handle.stream as WritableStream<Item<PayloadKind.Js>>).getWriter();
+    const writer = (
+      handle.stream as WritableStream<Item<PayloadKind.Js>>
+    ).getWriter();
     await writer.write(item(new TextEncoder().encode("hello")));
     await writer.close();
     expect(s3.text("a.txt")).toBe("hello");
@@ -21,7 +27,9 @@ describe("createWritableHandle", () => {
   test("a large body is uploaded as a multipart upload", async () => {
     const s3 = createFakeS3();
     const handle = createWritableHandle(s3.client, "bucket", "big.bin");
-    const writer = (handle.stream as WritableStream<Item<PayloadKind.Js>>).getWriter();
+    const writer = (
+      handle.stream as WritableStream<Item<PayloadKind.Js>>
+    ).getWriter();
     const chunk = new Uint8Array(1024 * 1024).fill(7);
     for (let i = 0; i < 7; i += 1) {
       await writer.write(item(chunk));
@@ -35,7 +43,9 @@ describe("createWritableHandle", () => {
     const s3 = createFakeS3();
     s3.failNext("PutObjectCommand", 503);
     const handle = createWritableHandle(s3.client, "bucket", "a.txt");
-    const writer = (handle.stream as WritableStream<Item<PayloadKind.Js>>).getWriter();
+    const writer = (
+      handle.stream as WritableStream<Item<PayloadKind.Js>>
+    ).getWriter();
     await writer.write(item(new TextEncoder().encode("x")));
     await expect(writer.close()).rejects.toBeInstanceOf(TransientIOError);
   });
@@ -43,7 +53,9 @@ describe("createWritableHandle", () => {
   test("aborting cancels the upload", async () => {
     const s3 = createFakeS3();
     const handle = createWritableHandle(s3.client, "bucket", "a.txt");
-    const writer = (handle.stream as WritableStream<Item<PayloadKind.Js>>).getWriter();
+    const writer = (
+      handle.stream as WritableStream<Item<PayloadKind.Js>>
+    ).getWriter();
     await writer.abort(new Error("stop"));
     expect(s3.objects.has("a.txt")).toBe(false);
   });

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { PermanentIOError, TransientIOError } from "@flowscripter/pluggable-io-framework-api";
+import {
+  PermanentIOError,
+  TransientIOError,
+} from "@flowscripter/pluggable-io-framework-api";
 import { isNotFound, statusOf, toIOError } from "../../src/util/toIOError.ts";
 
 function sdkError(status?: number, extra: object = {}) {
@@ -43,7 +46,9 @@ describe("statusOf and isNotFound", () => {
     expect(statusOf(sdkError(404))).toBe(404);
     expect(statusOf(undefined)).toBeUndefined();
     expect(isNotFound(sdkError(404))).toBe(true);
-    expect(isNotFound(Object.assign(new Error("x"), { name: "NoSuchKey" }))).toBe(true);
+    expect(
+      isNotFound(Object.assign(new Error("x"), { name: "NoSuchKey" })),
+    ).toBe(true);
     expect(isNotFound(sdkError(500))).toBe(false);
   });
 });

@@ -20,7 +20,9 @@ function setup(pageSize?: number): { s3: FakeS3; provider: S3IOProvider } {
   return { s3, provider: new S3IOProvider({ bucket: "bucket" }, s3.client) };
 }
 
-async function text(stream: ReadableStream<Item<PayloadKind.Js>>): Promise<string> {
+async function text(
+  stream: ReadableStream<Item<PayloadKind.Js>>,
+): Promise<string> {
   const chunks: Uint8Array[] = [];
   const reader = stream.getReader();
   for (;;) {
@@ -43,10 +45,18 @@ async function listPaths(
   return paths.sort();
 }
 
-async function writeText(provider: S3IOProvider, key: string, value: string): Promise<void> {
+async function writeText(
+  provider: S3IOProvider,
+  key: string,
+  value: string,
+): Promise<void> {
   const handle = await provider.getWritableStream(key);
-  const writer = (handle.stream as WritableStream<Item<PayloadKind.Js>>).getWriter();
-  await writer.write({ payload: { kind: PayloadKind.Js, data: new TextEncoder().encode(value) } });
+  const writer = (
+    handle.stream as WritableStream<Item<PayloadKind.Js>>
+  ).getWriter();
+  await writer.write({
+    payload: { kind: PayloadKind.Js, data: new TextEncoder().encode(value) },
+  });
   await writer.close();
 }
 
@@ -59,7 +69,10 @@ async function* parts(values: string[]): AsyncGenerator<Part<PayloadKind.Js>> {
       stream: new ReadableStream<Item<PayloadKind.Js>>({
         start(controller) {
           controller.enqueue({
-            payload: { kind: PayloadKind.Js, data: new TextEncoder().encode(value) },
+            payload: {
+              kind: PayloadKind.Js,
+              data: new TextEncoder().encode(value),
+            },
           });
           controller.close();
         },
@@ -89,13 +102,17 @@ describe("S3IOProvider properties", () => {
     s3.put("dir/a.txt", "x");
     expect((await provider.getProperties("dir")).isContainer).toBe(true);
     expect((await provider.getProperties("")).isContainer).toBe(true);
-    await expect(provider.getProperties("missing")).rejects.toBeInstanceOf(PermanentIOError);
+    await expect(provider.getProperties("missing")).rejects.toBeInstanceOf(
+      PermanentIOError,
+    );
   });
 
   test("failures other than not found are reported", async () => {
     const { s3, provider } = setup();
     s3.failNext("HeadObjectCommand", 503);
-    await expect(provider.getProperties("a")).rejects.toBeInstanceOf(TransientIOError);
+    await expect(provider.getProperties("a")).rejects.toBeInstanceOf(
+      TransientIOError,
+    );
   });
 
   test("setProperties copies the object onto itself and replaces tags", async () => {
@@ -157,9 +174,9 @@ describe("S3IOProvider properties", () => {
     s3.put("a.txt", "x");
     await provider.setProperties("a.txt", { properties: { tags: {} } });
     expect(s3.calls).not.toContain("CopyObjectCommand");
-    await expect(provider.setProperties("a.txt", { lastModified: new Date() })).rejects.toThrow(
-      "S3 does not allow lastModified to be set",
-    );
+    await expect(
+      provider.setProperties("a.txt", { lastModified: new Date() }),
+    ).rejects.toThrow("S3 does not allow lastModified to be set");
     await expect(
       provider.setProperties("a.txt", { properties: { storageClass: 1 } }),
     ).rejects.toThrow();
@@ -174,7 +191,12 @@ describe("S3IOProvider listing", () => {
     s3.put("dir/sub/c.txt", "c");
     s3.put("dir/empty/", "");
     s3.put("other.txt", "o");
-    expect(await listPaths(provider, "dir")).toEqual(["a.txt", "b.md", "empty/", "sub/"]);
+    expect(await listPaths(provider, "dir")).toEqual([
+      "a.txt",
+      "b.md",
+      "empty/",
+      "sub/",
+    ]);
   });
 
   test("lists recursively across pages and filters by regex", async () => {
@@ -188,10 +210,9 @@ describe("S3IOProvider listing", () => {
       "sub/",
       "sub/c.txt",
     ]);
-    expect(await listPaths(provider, "dir", { recursive: true, regex: /\.txt$/ })).toEqual([
-      "a.txt",
-      "sub/c.txt",
-    ]);
+    expect(
+      await listPaths(provider, "dir", { recursive: true, regex: /\.txt$/ }),
+    ).toEqual(["a.txt", "sub/c.txt"]);
     expect(await listPaths(provider, "", { regex: /^dir$/ })).toEqual(["dir/"]);
   });
 
@@ -214,19 +235,25 @@ describe("S3IOProvider listing", () => {
       "marked/",
       "marked/a.txt",
     ]);
-    expect(await listPaths(provider, "dir")).toEqual(["empty/", "implied/", "marked/"]);
-    expect(await listPaths(provider, "", { recursive: true, regex: /^dir\/implied/ })).toEqual([
-      "dir/implied/",
-      "dir/implied/deep/",
-      "dir/implied/deep/b.txt",
+    expect(await listPaths(provider, "dir")).toEqual([
+      "empty/",
+      "implied/",
+      "marked/",
     ]);
+    expect(
+      await listPaths(provider, "", {
+        recursive: true,
+        regex: /^dir\/implied/,
+      }),
+    ).toEqual(["dir/implied/", "dir/implied/deep/", "dir/implied/deep/b.txt"]);
   });
 
   test("lists a folder before the objects in it", async () => {
     const { s3, provider } = setup();
     s3.put("p/x/y.txt", "y");
     const paths: string[] = [];
-    for await (const entry of provider.list("", { recursive: true })) paths.push(entry.path);
+    for await (const entry of provider.list("", { recursive: true }))
+      paths.push(entry.path);
     expect(paths).toEqual(["p", "p/x", "p/x/y.txt"]);
   });
 
@@ -249,7 +276,8 @@ describe("S3IOProvider listing", () => {
       s3.put(`dir/${unsafe}`, "bad");
       // the folders a key implies are listed up to its first unsafe segment
       const first = unsafe.split("/")[0]!;
-      const implied = unsafe.includes("/") && isSafeRelativePath(first) ? [`${first}/`] : [];
+      const implied =
+        unsafe.includes("/") && isSafeRelativePath(first) ? [`${first}/`] : [];
       expect(await listPaths(provider, "dir", { recursive: true })).toEqual(
         ["ok.txt", "sub/", "sub/nested.txt", ...implied].sort(),
       );
@@ -292,9 +320,9 @@ describe("S3IOProvider changes", () => {
     s3.put("p/xy.txt", "sibling");
     await provider.delete("p/x");
     expect([...s3.objects.keys()].sort()).toEqual(["p/", "p/xy.txt"]);
-    expect(await provider.getProperties("p/x").catch((error) => error)).toBeInstanceOf(
-      PermanentIOError,
-    );
+    expect(
+      await provider.getProperties("p/x").catch((error) => error),
+    ).toBeInstanceOf(PermanentIOError);
   });
 
   test("delete removes a folder that is only a marker", async () => {
@@ -308,7 +336,9 @@ describe("S3IOProvider changes", () => {
 
   test("delete refuses the bucket root", async () => {
     const { provider } = setup();
-    await expect(provider.delete("")).rejects.toThrow("Refusing to delete every object");
+    await expect(provider.delete("")).rejects.toThrow(
+      "Refusing to delete every object",
+    );
   });
 
   test("createContainer writes its marker and its parents' markers, except for the root", async () => {
@@ -332,8 +362,12 @@ describe("S3IOProvider changes", () => {
   test("createContainer fails where it or a parent is an object, like mkdir -p", async () => {
     const { s3, provider } = setup();
     s3.put("p", "file");
-    await expect(provider.createContainer("p")).rejects.toThrow("is a file, not a folder");
-    await expect(provider.createContainer("p/x")).rejects.toBeInstanceOf(PermanentIOError);
+    await expect(provider.createContainer("p")).rejects.toThrow(
+      "is a file, not a folder",
+    );
+    await expect(provider.createContainer("p/x")).rejects.toBeInstanceOf(
+      PermanentIOError,
+    );
     expect([...s3.objects.keys()]).toEqual(["p"]);
   });
 
@@ -347,15 +381,21 @@ describe("S3IOProvider streams", () => {
     const { s3, provider } = setup();
     s3.put("a.txt", "0123456789");
     const handle = await provider.getReadableStream("a.txt");
-    expect(await text(handle.stream as ReadableStream<Item<PayloadKind.Js>>)).toBe("0123456789");
+    expect(
+      await text(handle.stream as ReadableStream<Item<PayloadKind.Js>>),
+    ).toBe("0123456789");
     expect(await text(await handle.readRange(2, 5))).toBe("234");
   });
 
   test("writes an object through Upload", async () => {
     const { s3, provider } = setup();
     const handle = await provider.getWritableStream("out.txt");
-    const writer = (handle.stream as WritableStream<Item<PayloadKind.Js>>).getWriter();
-    await writer.write({ payload: { kind: PayloadKind.Js, data: new TextEncoder().encode("hi") } });
+    const writer = (
+      handle.stream as WritableStream<Item<PayloadKind.Js>>
+    ).getWriter();
+    await writer.write({
+      payload: { kind: PayloadKind.Js, data: new TextEncoder().encode("hi") },
+    });
     await writer.close();
     expect(s3.text("out.txt")).toBe("hi");
   });
@@ -366,7 +406,11 @@ describe("S3IOProvider streams", () => {
     expect([...s3.objects.keys()].sort()).toEqual(["p/", "p/x/", "p/x/y.txt"]);
     expect(s3.objects.get("p/")!.data.byteLength).toBe(0);
     expect(s3.objects.get("p/x/")!.data.byteLength).toBe(0);
-    expect(await listPaths(provider, "", { recursive: true })).toEqual(["p/", "p/x/", "p/x/y.txt"]);
+    expect(await listPaths(provider, "", { recursive: true })).toEqual([
+      "p/",
+      "p/x/",
+      "p/x/y.txt",
+    ]);
   });
 
   test("writing an object keeps existing parent markers and objects", async () => {
@@ -374,7 +418,12 @@ describe("S3IOProvider streams", () => {
     s3.put("p/", "");
     s3.put("p", "object named like the folder");
     await writeText(provider, "p/x/y.txt", "y");
-    expect([...s3.objects.keys()].sort()).toEqual(["p", "p/", "p/x/", "p/x/y.txt"]);
+    expect([...s3.objects.keys()].sort()).toEqual([
+      "p",
+      "p/",
+      "p/x/",
+      "p/x/y.txt",
+    ]);
     expect(s3.objects.get("p/")!.lastModified).toEqual(new Date(0));
     expect(s3.text("p")).toBe("object named like the folder");
   });
@@ -389,8 +438,14 @@ describe("S3IOProvider streams", () => {
   test("a multipart write creates the missing parent markers and keeps existing ones", async () => {
     const { s3, provider } = setup();
     s3.put("p/", "");
-    await provider.getMultipartWriter("p/x/big.bin", 2).write(parts(["ab", "cd"]));
-    expect([...s3.objects.keys()].sort()).toEqual(["p/", "p/x/", "p/x/big.bin"]);
+    await provider
+      .getMultipartWriter("p/x/big.bin", 2)
+      .write(parts(["ab", "cd"]));
+    expect([...s3.objects.keys()].sort()).toEqual([
+      "p/",
+      "p/x/",
+      "p/x/big.bin",
+    ]);
     expect(s3.objects.get("p/")!.lastModified).toEqual(new Date(0));
     expect(s3.text("p/x/big.bin")).toBe("abcd");
   });
@@ -414,9 +469,9 @@ describe("S3IOProvider streams", () => {
     await expect(writeText(provider, "p", "p")).rejects.toThrow(
       "s3://bucket/p is a folder, not a file",
     );
-    await expect(provider.getMultipartWriter("q", 2).write(parts(["ab"]))).rejects.toBeInstanceOf(
-      PermanentIOError,
-    );
+    await expect(
+      provider.getMultipartWriter("q", 2).write(parts(["ab"])),
+    ).rejects.toBeInstanceOf(PermanentIOError);
     expect([...s3.objects.keys()].sort()).toEqual(["p/a.txt", "q/"]);
   });
 
@@ -432,7 +487,10 @@ describe("S3IOProvider streams", () => {
           stream: new ReadableStream<Item<PayloadKind.Js>>({
             start(controller) {
               controller.enqueue({
-                payload: { kind: PayloadKind.Js, data: new TextEncoder().encode(value) },
+                payload: {
+                  kind: PayloadKind.Js,
+                  data: new TextEncoder().encode(value),
+                },
               });
               controller.close();
             },
@@ -450,7 +508,10 @@ describe("S3IOProvider streams", () => {
 describe("S3IOProvider direct transfers", () => {
   test("only providers of the same bucket and connection are eligible", () => {
     const s3 = createFakeS3();
-    const provider = new S3IOProvider({ bucket: "bucket", region: "eu-west-1" }, s3.client);
+    const provider = new S3IOProvider(
+      { bucket: "bucket", region: "eu-west-1" },
+      s3.client,
+    );
     expect(
       provider.canDirectTransfer(
         new S3IOProvider({ bucket: "bucket", region: "eu-west-1" }, s3.client),
@@ -505,9 +566,9 @@ describe("S3IOProvider direct transfers", () => {
     s3.put("p/x/a.txt", "a");
     await provider.directMove("/p/x/", "q");
     expect([...s3.objects.keys()].sort()).toEqual(["q/", "q/a.txt"]);
-    expect(await provider.getProperties("p/x").catch((error) => error)).toBeInstanceOf(
-      PermanentIOError,
-    );
+    expect(
+      await provider.getProperties("p/x").catch((error) => error),
+    ).toBeInstanceOf(PermanentIOError);
   });
 
   test("directCopy copies a folder recursively and leaves the source in place", async () => {
@@ -515,7 +576,12 @@ describe("S3IOProvider direct transfers", () => {
     s3.put("p/x/", "");
     s3.put("p/x/sub/b.txt", "b");
     await provider.directCopy("p/x", "q");
-    expect([...s3.objects.keys()].sort()).toEqual(["p/x/", "p/x/sub/b.txt", "q/", "q/sub/b.txt"]);
+    expect([...s3.objects.keys()].sort()).toEqual([
+      "p/x/",
+      "p/x/sub/b.txt",
+      "q/",
+      "q/sub/b.txt",
+    ]);
   });
 
   test("direct transfers refuse an object onto a folder, a folder onto an object and a file parent", async () => {
@@ -523,12 +589,20 @@ describe("S3IOProvider direct transfers", () => {
     s3.put("a.txt", "a");
     s3.put("dir/b.txt", "b");
     s3.put("file", "f");
-    await expect(provider.directCopy("a.txt", "dir")).rejects.toThrow("is a folder, not a file");
-    await expect(provider.directMove("dir", "file")).rejects.toThrow("is a file, not a folder");
+    await expect(provider.directCopy("a.txt", "dir")).rejects.toThrow(
+      "is a folder, not a file",
+    );
+    await expect(provider.directMove("dir", "file")).rejects.toThrow(
+      "is a file, not a folder",
+    );
     await expect(provider.directMove("a.txt", "file/a.txt")).rejects.toThrow(
       "s3://bucket/file is a file, not a folder",
     );
-    expect([...s3.objects.keys()].sort()).toEqual(["a.txt", "dir/b.txt", "file"]);
+    expect([...s3.objects.keys()].sort()).toEqual([
+      "a.txt",
+      "dir/b.txt",
+      "file",
+    ]);
   });
 
   test("directCopy of a folder onto an existing folder merges them", async () => {
@@ -537,7 +611,12 @@ describe("S3IOProvider direct transfers", () => {
     s3.put("q/", "");
     s3.put("q/b.txt", "b");
     await provider.directCopy("p", "q");
-    expect([...s3.objects.keys()].sort()).toEqual(["p/a.txt", "q/", "q/a.txt", "q/b.txt"]);
+    expect([...s3.objects.keys()].sort()).toEqual([
+      "p/a.txt",
+      "q/",
+      "q/a.txt",
+      "q/b.txt",
+    ]);
   });
 
   test("directMove of a folder onto a non-empty folder fails and leaves the bucket unchanged", async () => {
@@ -548,9 +627,13 @@ describe("S3IOProvider direct transfers", () => {
       s3.put("q/", "");
       s3.put(content, "");
       const before = [...s3.objects.keys()].sort();
-      const error = await provider.directMove("p", "q").catch((caught) => caught);
+      const error = await provider
+        .directMove("p", "q")
+        .catch((caught) => caught);
       expect(error).toBeInstanceOf(PermanentIOError);
-      expect(error.message).toContain("s3://bucket/q is a folder that is not empty");
+      expect(error.message).toContain(
+        "s3://bucket/q is a folder that is not empty",
+      );
       expect([...s3.objects.keys()].sort()).toEqual(before);
     }
   });
@@ -559,7 +642,9 @@ describe("S3IOProvider direct transfers", () => {
     const { s3, provider } = setup();
     s3.put("p/a.txt", "a");
     s3.put("q/b.txt", "b");
-    await expect(provider.directMove("p", "q")).rejects.toThrow("is a folder that is not empty");
+    await expect(provider.directMove("p", "q")).rejects.toThrow(
+      "is a folder that is not empty",
+    );
     expect([...s3.objects.keys()].sort()).toEqual(["p/a.txt", "q/b.txt"]);
   });
 
@@ -583,10 +668,18 @@ describe("S3IOProvider direct transfers", () => {
   test("direct transfers reject a missing source, the root and a destination inside the source", async () => {
     const { s3, provider } = setup();
     s3.put("p/x/a.txt", "a");
-    await expect(provider.directMove("missing", "q")).rejects.toBeInstanceOf(PermanentIOError);
-    await expect(provider.directMove("", "q")).rejects.toBeInstanceOf(PermanentIOError);
-    await expect(provider.directMove("p/x", "")).rejects.toBeInstanceOf(PermanentIOError);
-    await expect(provider.directMove("p/x", "p/x/inner")).rejects.toBeInstanceOf(PermanentIOError);
+    await expect(provider.directMove("missing", "q")).rejects.toBeInstanceOf(
+      PermanentIOError,
+    );
+    await expect(provider.directMove("", "q")).rejects.toBeInstanceOf(
+      PermanentIOError,
+    );
+    await expect(provider.directMove("p/x", "")).rejects.toBeInstanceOf(
+      PermanentIOError,
+    );
+    await expect(
+      provider.directMove("p/x", "p/x/inner"),
+    ).rejects.toBeInstanceOf(PermanentIOError);
     expect([...s3.objects.keys()]).toEqual(["p/x/a.txt"]);
   });
 
@@ -594,7 +687,9 @@ describe("S3IOProvider direct transfers", () => {
     const { s3, provider } = setup();
     s3.put("p/x", "x");
     s3.failNext("CopyObjectCommand", 503);
-    await expect(provider.directMove("p/x", "q")).rejects.toBeInstanceOf(TransientIOError);
+    await expect(provider.directMove("p/x", "q")).rejects.toBeInstanceOf(
+      TransientIOError,
+    );
     expect([...s3.objects.keys()]).toEqual(["p/x"]);
   });
 
@@ -609,7 +704,9 @@ describe("S3IOProvider direct transfers", () => {
   });
 
   test("creates its own client from the config", () => {
-    expect(new S3IOProvider({ bucket: "bucket", region: "us-east-1" }).bucket).toBe("bucket");
+    expect(
+      new S3IOProvider({ bucket: "bucket", region: "us-east-1" }).bucket,
+    ).toBe("bucket");
   });
 });
 
@@ -617,9 +714,13 @@ describe("S3IOProvider getNativeLocator", () => {
   test("returns a presigned GET URL without making a request", async () => {
     const { s3, provider } = setup();
     const url = new URL(await provider.getNativeLocator("/dir/a b.mov"));
-    expect(`${url.origin}${url.pathname}`).toBe("http://s3.test/bucket/dir/a%20b.mov");
+    expect(`${url.origin}${url.pathname}`).toBe(
+      "http://s3.test/bucket/dir/a%20b.mov",
+    );
     expect(url.searchParams.get("x-id")).toBe("GetObject");
-    expect(url.searchParams.get("X-Amz-Expires")).toBe(`${DEFAULT_NATIVE_LOCATOR_EXPIRY_SEC}`);
+    expect(url.searchParams.get("X-Amz-Expires")).toBe(
+      `${DEFAULT_NATIVE_LOCATOR_EXPIRY_SEC}`,
+    );
     expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("host");
     expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
     expect(s3.calls).toEqual([]);
@@ -628,39 +729,63 @@ describe("S3IOProvider getNativeLocator", () => {
   test("returns a presigned PUT URL with write, creating parent markers", async () => {
     const { s3, provider } = setup();
     const url = new URL(
-      await provider.getNativeLocator("dir/sub/out.mp4", { write: true, expiresInSec: 60 }),
+      await provider.getNativeLocator("dir/sub/out.mp4", {
+        write: true,
+        expiresInSec: 60,
+      }),
     );
     expect(url.pathname).toBe("/bucket/dir/sub/out.mp4");
     expect(url.searchParams.get("x-id")).toBe("PutObject");
     expect(url.searchParams.get("X-Amz-Expires")).toBe("60");
-    expect([...url.searchParams.keys()].filter((key) => key.includes("checksum"))).toEqual([]);
+    expect(
+      [...url.searchParams.keys()].filter((key) => key.includes("checksum")),
+    ).toEqual([]);
     expect([...s3.objects.keys()].sort()).toEqual(["dir/", "dir/sub/"]);
   });
 
   test("honours expiresInSec for read locators", async () => {
     const { provider } = setup();
     const url = new URL(
-      await provider.getNativeLocator("a.mov", { expiresInSec: MAX_NATIVE_LOCATOR_EXPIRY_SEC }),
+      await provider.getNativeLocator("a.mov", {
+        expiresInSec: MAX_NATIVE_LOCATOR_EXPIRY_SEC,
+      }),
     );
-    expect(url.searchParams.get("X-Amz-Expires")).toBe(`${MAX_NATIVE_LOCATOR_EXPIRY_SEC}`);
+    expect(url.searchParams.get("X-Amz-Expires")).toBe(
+      `${MAX_NATIVE_LOCATOR_EXPIRY_SEC}`,
+    );
   });
 
   test("rejects an expiry outside 1 second to 7 days", async () => {
     const { provider } = setup();
-    for (const expiresInSec of [0, -1, 1.5, MAX_NATIVE_LOCATOR_EXPIRY_SEC + 1]) {
-      await expect(provider.getNativeLocator("a.mov", { expiresInSec })).rejects.toBeInstanceOf(
-        PermanentIOError,
-      );
+    for (const expiresInSec of [
+      0,
+      -1,
+      1.5,
+      MAX_NATIVE_LOCATOR_EXPIRY_SEC + 1,
+    ]) {
+      await expect(
+        provider.getNativeLocator("a.mov", { expiresInSec }),
+      ).rejects.toBeInstanceOf(PermanentIOError);
     }
   });
 
   test("rejects the bucket root and keys that could escape it", async () => {
     const { s3, provider } = setup();
-    for (const key of ["", "/", "../a.mov", "dir/../../a.mov", "dir/./a.mov", "a\\b", "a\0b"]) {
-      await expect(provider.getNativeLocator(key)).rejects.toBeInstanceOf(PermanentIOError);
-      await expect(provider.getNativeLocator(key, { write: true })).rejects.toBeInstanceOf(
+    for (const key of [
+      "",
+      "/",
+      "../a.mov",
+      "dir/../../a.mov",
+      "dir/./a.mov",
+      "a\\b",
+      "a\0b",
+    ]) {
+      await expect(provider.getNativeLocator(key)).rejects.toBeInstanceOf(
         PermanentIOError,
       );
+      await expect(
+        provider.getNativeLocator(key, { write: true }),
+      ).rejects.toBeInstanceOf(PermanentIOError);
     }
     expect(s3.calls).toEqual([]);
   });
@@ -668,16 +793,16 @@ describe("S3IOProvider getNativeLocator", () => {
   test("refuses a write locator for a folder", async () => {
     const { s3, provider } = setup();
     s3.put("dir/a.mov", "x");
-    await expect(provider.getNativeLocator("dir", { write: true })).rejects.toBeInstanceOf(
-      PermanentIOError,
-    );
+    await expect(
+      provider.getNativeLocator("dir", { write: true }),
+    ).rejects.toBeInstanceOf(PermanentIOError);
   });
 
   test("refuses a write locator under an object", async () => {
     const { s3, provider } = setup();
     s3.put("dir", "x");
-    await expect(provider.getNativeLocator("dir/a.mov", { write: true })).rejects.toBeInstanceOf(
-      PermanentIOError,
-    );
+    await expect(
+      provider.getNativeLocator("dir/a.mov", { write: true }),
+    ).rejects.toBeInstanceOf(PermanentIOError);
   });
 });

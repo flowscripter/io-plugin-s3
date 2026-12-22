@@ -20,7 +20,10 @@ export function createWritableHandle(
   key: string,
 ): StreamHandle<PayloadKind.Js> {
   const body = new PassThrough();
-  const upload = new Upload({ client, params: { Bucket: bucket, Key: key, Body: body } });
+  const upload = new Upload({
+    client,
+    params: { Bucket: bucket, Key: key, Body: body },
+  });
   const done = upload.done().then(
     () => {},
     (error: unknown) => {
@@ -35,7 +38,10 @@ export function createWritableHandle(
     stream: new WritableStream<Item<PayloadKind.Js>>({
       async write(item) {
         if (!body.write(item.payload.data)) {
-          await Promise.race([new Promise((resolve) => body.once("drain", resolve)), done]);
+          await Promise.race([
+            new Promise((resolve) => body.once("drain", resolve)),
+            done,
+          ]);
         }
       },
       async close() {

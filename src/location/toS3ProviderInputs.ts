@@ -14,10 +14,16 @@ export function toS3ProviderInputs(location: S3Location): {
 } {
   const { path, filename, pattern, ...config } = location;
   if (filename !== undefined) {
-    return { config, target: { kind: "entry", key: joinS3Key(path, filename) } };
+    return {
+      config,
+      target: { kind: "entry", key: joinS3Key(path, filename) },
+    };
   }
   if (pattern !== undefined) {
-    return { config, target: { kind: "pattern", containerKey: normalizeS3Key(path), pattern } };
+    return {
+      config,
+      target: { kind: "pattern", containerKey: normalizeS3Key(path), pattern },
+    };
   }
   return { config, target: { kind: "container", key: normalizeS3Key(path) } };
 }
