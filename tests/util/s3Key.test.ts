@@ -22,10 +22,12 @@ describe("s3Key", () => {
 
   test("normalizeS3Key handles very long runs of slashes in linear time", () => {
     const start = performance.now();
-    expect(normalizeS3Key(`${"/".repeat(200_000)}a${"/".repeat(200_000)}`)).toBe("a");
-    expect(normalizeS3Key(`${"/".repeat(200_000)}x/y${"/".repeat(200_000)}b`)).toBe(
-      `x/y${"/".repeat(200_000)}b`,
-    );
+    expect(
+      normalizeS3Key(`${"/".repeat(200_000)}a${"/".repeat(200_000)}`),
+    ).toBe("a");
+    expect(
+      normalizeS3Key(`${"/".repeat(200_000)}x/y${"/".repeat(200_000)}b`),
+    ).toBe(`x/y${"/".repeat(200_000)}b`);
     expect(normalizeS3Key("/".repeat(200_000))).toBe("");
     expect(performance.now() - start).toBeLessThan(1000);
   });
@@ -37,7 +39,17 @@ describe("s3Key", () => {
   });
 
   test("isSafeRelativePath rejects dot segments, backslashes and NUL", () => {
-    for (const path of ["..", "../a", "a/../b", "a/..", ".", "./a", "a/./b", "a\\b", "a\0b"]) {
+    for (const path of [
+      "..",
+      "../a",
+      "a/../b",
+      "a/..",
+      ".",
+      "./a",
+      "a/./b",
+      "a\\b",
+      "a\0b",
+    ]) {
       expect(isSafeRelativePath(path)).toBe(false);
     }
   });

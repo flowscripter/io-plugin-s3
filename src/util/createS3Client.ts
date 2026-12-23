@@ -12,7 +12,9 @@ export function createS3Client(config: S3Config): S3Client {
         }
       : undefined;
   return new S3Client({
-    region: config.region ?? (config.endpoint === undefined ? undefined : "us-east-1"),
+    region:
+      config.region ??
+      (config.endpoint === undefined ? undefined : "us-east-1"),
     endpoint: config.endpoint,
     forcePathStyle: config.endpoint !== undefined,
     credentials,

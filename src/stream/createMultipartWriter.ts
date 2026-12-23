@@ -77,7 +77,12 @@ export function createMultipartWriter(
 
   async function start(): Promise<string> {
     if (uploadId !== undefined) {
-      for (const part of await listUploadedParts(client, bucket, key, uploadId)) {
+      for (const part of await listUploadedParts(
+        client,
+        bucket,
+        key,
+        uploadId,
+      )) {
         uploaded.set(part.partNumber, part);
       }
       return uploadId;
@@ -89,7 +94,10 @@ export function createMultipartWriter(
     return uploadId;
   }
 
-  async function uploadPart(id: string, part: Part<PayloadKind.Js>): Promise<void> {
+  async function uploadPart(
+    id: string,
+    part: Part<PayloadKind.Js>,
+  ): Promise<void> {
     const partNumber = part.index + 1;
     const stream = part.stream as ReadableStream<Item<PayloadKind.Js>>;
     if (uploaded.has(partNumber)) {
@@ -105,7 +113,11 @@ export function createMultipartWriter(
           Body: body,
         }),
       );
-      uploaded.set(partNumber, { partNumber, etag: result.ETag ?? "", size: body.byteLength });
+      uploaded.set(partNumber, {
+        partNumber,
+        etag: result.ETag ?? "",
+        size: body.byteLength,
+      });
     }
     await part.complete();
   }
@@ -123,14 +135,19 @@ export function createMultipartWriter(
         if (failure) {
           throw failure.reason;
         }
-        const completed = [...uploaded.values()].sort((a, b) => a.partNumber - b.partNumber);
+        const completed = [...uploaded.values()].sort(
+          (a, b) => a.partNumber - b.partNumber,
+        );
         await client.send(
           new CompleteMultipartUploadCommand({
             Bucket: bucket,
             Key: key,
             UploadId: id,
             MultipartUpload: {
-              Parts: completed.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })),
+              Parts: completed.map((part) => ({
+                PartNumber: part.partNumber,
+                ETag: part.etag,
+              })),
             },
           }),
         );
@@ -143,7 +160,9 @@ export function createMultipartWriter(
       if (uploadId === undefined) {
         return undefined;
       }
-      const parts = [...uploaded.values()].sort((a, b) => a.partNumber - b.partNumber);
+      const parts = [...uploaded.values()].sort(
+        (a, b) => a.partNumber - b.partNumber,
+      );
       let offset = 0;
       for (const [index, part] of parts.entries()) {
         if (part.partNumber !== index + 1) break;

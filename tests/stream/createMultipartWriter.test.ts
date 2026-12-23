@@ -8,7 +8,11 @@ import {
 import { createMultipartWriter } from "../../src/stream/createMultipartWriter.ts";
 import { createFakeS3 } from "../fixtures/fakeS3.ts";
 
-function part(index: number, text: string, completed: number[] = []): Part<PayloadKind.Js> {
+function part(
+  index: number,
+  text: string,
+  completed: number[] = [],
+): Part<PayloadKind.Js> {
   return {
     index,
     offset: index * 2,
@@ -16,7 +20,10 @@ function part(index: number, text: string, completed: number[] = []): Part<Paylo
     stream: new ReadableStream<Item<PayloadKind.Js>>({
       start(controller) {
         controller.enqueue({
-          payload: { kind: PayloadKind.Js, data: new TextEncoder().encode(text) },
+          payload: {
+            kind: PayloadKind.Js,
+            data: new TextEncoder().encode(text),
+          },
         });
         controller.close();
       },
@@ -27,7 +34,9 @@ function part(index: number, text: string, completed: number[] = []): Part<Paylo
   };
 }
 
-async function* parts(...items: Part<PayloadKind.Js>[]): AsyncGenerator<Part<PayloadKind.Js>> {
+async function* parts(
+  ...items: Part<PayloadKind.Js>[]
+): AsyncGenerator<Part<PayloadKind.Js>> {
   yield* items;
 }
 
@@ -37,7 +46,9 @@ describe("createMultipartWriter", () => {
     const writer = createMultipartWriter(s3.client, "bucket", "a.bin");
     expect(writer.resumeToken()).toBeUndefined();
     const completed: number[] = [];
-    await writer.write(parts(part(1, "cd", completed), part(0, "ab", completed)));
+    await writer.write(
+      parts(part(1, "cd", completed), part(0, "ab", completed)),
+    );
     expect(s3.text("a.bin")).toBe("abcd");
     expect(completed.sort()).toEqual([0, 1]);
   });
@@ -51,7 +62,9 @@ describe("createMultipartWriter", () => {
       if (command.constructor.name === "UploadPartCommand") {
         calls += 1;
         if (calls === 2) {
-          throw Object.assign(new Error("slow down"), { $metadata: { httpStatusCode: 503 } });
+          throw Object.assign(new Error("slow down"), {
+            $metadata: { httpStatusCode: 503 },
+          });
         }
       }
       return send(command as never);
@@ -76,8 +89,12 @@ describe("createMultipartWriter", () => {
     s3.calls.length = 0;
     await resumed.write(parts(part(0, "ab"), part(1, "cd"), part(2, "ef")));
     expect(s3.text("a.bin")).toBe("abcdef");
-    expect(s3.calls.filter((name) => name === "UploadPartCommand").length).toBe(1);
-    expect(s3.calls.filter((name) => name === "ListPartsCommand").length).toBe(2);
+    expect(s3.calls.filter((name) => name === "UploadPartCommand").length).toBe(
+      1,
+    );
+    expect(s3.calls.filter((name) => name === "ListPartsCommand").length).toBe(
+      2,
+    );
   });
 
   test("a failing source waits for parts in flight before reporting", async () => {

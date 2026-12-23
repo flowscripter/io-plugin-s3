@@ -26,7 +26,8 @@ async function getObject(
     const output = await client.send(
       new GetObjectCommand({ Bucket: bucket, Key: key, Range: range }),
     );
-    const body = output.Body?.transformToWebStream() as ReadableStream<Uint8Array> | undefined;
+    const body = output.Body?.transformToWebStream() as
+      ReadableStream<Uint8Array> | undefined;
     return body === undefined ? emptyStream() : fromWebReadableStream(body);
   } catch (error) {
     if (range !== undefined && statusOf(error) === 416) {
@@ -46,7 +47,9 @@ export async function createReadableHandle(
   bucket: string,
   key: string,
 ): Promise<StreamHandle<PayloadKind.Js> & RangeReadable<PayloadKind.Js>> {
-  const stream = (await getObject(client, bucket, key)) as ReadableStream<Item<PayloadKind.Js>>;
+  const stream = (await getObject(client, bucket, key)) as ReadableStream<
+    Item<PayloadKind.Js>
+  >;
   return {
     kind: PayloadKind.Js,
     stream,
@@ -55,7 +58,10 @@ export async function createReadableHandle(
         return emptyStream();
       }
       const last = end >= Number.MAX_SAFE_INTEGER ? "" : String(end - 1);
-      return (await getObject(client, bucket, key, `bytes=${start}-${last}`)) ?? emptyStream();
+      return (
+        (await getObject(client, bucket, key, `bytes=${start}-${last}`)) ??
+        emptyStream()
+      );
     },
   };
 }

@@ -2,7 +2,10 @@
  * Converts `s3://bucket/key` into `{ bucket, path }`. Region, endpoint and
  * credentials only come from the structured location form.
  */
-export function parseS3LocationString(location: string): { bucket: string; path: string } {
+export function parseS3LocationString(location: string): {
+  bucket: string;
+  path: string;
+} {
   const scheme = "s3://";
   if (location.slice(0, scheme.length).toLowerCase() !== scheme) {
     throw new Error(`Not an s3:// location: ${location}`);

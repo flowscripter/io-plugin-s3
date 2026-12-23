@@ -53,9 +53,7 @@
     "@flowscripter/dynamic-plugin-framework": "^2.4.0",
     "@flowscripter/pluggable-io-framework-api": "^3.2.1",
     "@types/bun": "^1.5.0",
-    "@types/node": "^26.6.12",
-    "oxfmt": "0.83.0",
-    "oxlint": "1.98.0"
+    "@types/node": "^26.6.12"
   },
   "peerDependencies": {
     "@flowscripter/dynamic-plugin-framework": "*",

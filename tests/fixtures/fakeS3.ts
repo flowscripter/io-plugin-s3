@@ -54,7 +54,10 @@ export interface FakeS3 {
 }
 
 function sdkError(name: string, status: number): Error {
-  return Object.assign(new Error(name), { name, $metadata: { httpStatusCode: status } });
+  return Object.assign(new Error(name), {
+    name,
+    $metadata: { httpStatusCode: status },
+  });
 }
 
 async function toBytes(body: unknown): Promise<Uint8Array> {
@@ -62,7 +65,8 @@ async function toBytes(body: unknown): Promise<Uint8Array> {
   if (body instanceof Uint8Array) return body;
   if (typeof body === "string") return new TextEncoder().encode(body);
   const chunks: Uint8Array[] = [];
-  for await (const chunk of body as AsyncIterable<Uint8Array>) chunks.push(chunk);
+  for await (const chunk of body as AsyncIterable<Uint8Array>)
+    chunks.push(chunk);
   return Buffer.concat(chunks);
 }
 
@@ -127,10 +131,17 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
         const [, from, to] = /bytes=(\d+)-(\d*)/.exec(input.Range) ?? [];
         const start = Number(from);
         if (start >= data.byteLength) throw sdkError("InvalidRange", 416);
-        const end = to === "" ? data.byteLength : Math.min(Number(to) + 1, data.byteLength);
+        const end =
+          to === ""
+            ? data.byteLength
+            : Math.min(Number(to) + 1, data.byteLength);
         data = data.subarray(start, end);
       }
-      return { Body: { transformToWebStream: () => new Response(Buffer.from(data)).body } };
+      return {
+        Body: {
+          transformToWebStream: () => new Response(Buffer.from(data)).body,
+        },
+      };
     },
     async PutObjectCommand(input) {
       objects.set(input.Key, {
@@ -142,11 +153,16 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
       return { ETag: `"${input.Key}"` };
     },
     async CopyObjectCommand(input) {
-      const sourceKey = decodeURIComponent(input.CopySource.slice(input.Bucket.length + 1));
+      const sourceKey = decodeURIComponent(
+        input.CopySource.slice(input.Bucket.length + 1),
+      );
       const source = objects.get(sourceKey);
       if (!source) throw sdkError("NoSuchKey", 404);
       const etag = source.etag ?? `"${sourceKey}"`;
-      if (input.CopySourceIfMatch !== undefined && input.CopySourceIfMatch !== etag) {
+      if (
+        input.CopySourceIfMatch !== undefined &&
+        input.CopySourceIfMatch !== etag
+      ) {
         throw sdkError("PreconditionFailed", 412);
       }
       const attributes = Object.fromEntries(
@@ -202,7 +218,8 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
           ETag: `"${Key}"`,
           StorageClass: objects.get(Key)?.storageClass,
         })),
-        CommonPrefixes: start === 0 ? [...prefixes].map((Prefix) => ({ Prefix })) : [],
+        CommonPrefixes:
+          start === 0 ? [...prefixes].map((Prefix) => ({ Prefix })) : [],
         KeyCount: page.length + (start === 0 ? prefixes.size : 0),
         IsTruncated: truncated,
         NextContinuationToken: truncated ? String(start + limit) : undefined,
@@ -218,7 +235,10 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
       const upload = uploads.get(input.UploadId);
       if (!upload) throw sdkError("NoSuchUpload", 404);
       const etag = `"${input.UploadId}-${input.PartNumber}"`;
-      upload.parts.set(input.PartNumber, { data: await toBytes(input.Body), etag });
+      upload.parts.set(input.PartNumber, {
+        data: await toBytes(input.Body),
+        etag,
+      });
       return { ETag: etag };
     },
     async ListPartsCommand(input) {
@@ -257,7 +277,10 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
     },
   };
 
-  client.send = (async (command: { constructor: { name: string }; input: unknown }) => {
+  client.send = (async (command: {
+    constructor: { name: string };
+    input: unknown;
+  }) => {
     const name = command.constructor.name;
     calls.push(name);
     const status = failures.get(name);
@@ -287,7 +310,9 @@ export function createFakeS3(pageSize = 1000): FakeS3 {
     },
     text(key: string) {
       const object = objects.get(key);
-      return object === undefined ? undefined : new TextDecoder().decode(object.data);
+      return object === undefined
+        ? undefined
+        : new TextDecoder().decode(object.data);
     },
   };
 }

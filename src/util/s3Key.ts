@@ -27,5 +27,7 @@ export function containerPrefix(key: string): string {
  */
 export function isSafeRelativePath(path: string): boolean {
   if (path.includes("\\") || path.includes("\0")) return false;
-  return !path.split("/").some((segment) => segment === "." || segment === "..");
+  return !path
+    .split("/")
+    .some((segment) => segment === "." || segment === "..");
 }
