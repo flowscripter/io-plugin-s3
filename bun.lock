@@ -11,7 +11,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@flowscripter/dynamic-plugin-framework": "^2.7.0",
+        "@flowscripter/dynamic-plugin-framework": "^2.8.0",
         "@flowscripter/pluggable-io-framework-api": "^3.3.0",
         "@types/bun": "^1.5.0",
         "@types/node": "^26.6.12",
@@ -64,7 +64,7 @@
 
     "@aws/lambda-invoke-store": ["@aws/lambda-invoke-store@0.3.0", "", {}, "sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ=="],
 
-    "@flowscripter/dynamic-plugin-framework": ["@flowscripter/dynamic-plugin-framework@2.7.0", "", { "dependencies": { "@sigstore/bundle": "^5.0.1", "@sigstore/core": "^4.0.2", "@sigstore/protobuf-specs": "^0.5.2", "@sigstore/verify": "^4.1.5", "semver": "^7.8.6" }, "peerDependencies": { "typescript": "^7.1.2" } }, "sha512-7qkH2CahY2kU5+7erwpz+YESckpaShhIi14zON08thvhqOympbe6epZ7iB5cQmUeeIK0TZkTrj5SgPLN4tbQcw=="],
+    "@flowscripter/dynamic-plugin-framework": ["@flowscripter/dynamic-plugin-framework@2.8.0", "", { "dependencies": { "@sigstore/bundle": "^5.0.1", "@sigstore/core": "^4.0.2", "@sigstore/protobuf-specs": "^0.5.2", "@sigstore/verify": "^4.1.5", "semver": "^7.8.6" }, "peerDependencies": { "typescript": "^7.1.2" } }, "sha512-uwhsY4PpuOT+WgBdOPyvEB7/Jg30sn3hG2VWRvCwMtl6TsjtWHI+GnkJD2Rc4oaDZqdalGEOnaxQmoqZ7XiSKw=="],
 
     "@flowscripter/pluggable-io-framework-api": ["@flowscripter/pluggable-io-framework-api@3.3.0", "", { "dependencies": { "zod": "^4.6.7", "zod-to-json-schema": "^3.25.2" }, "peerDependencies": { "typescript": "^7.1.2" } }, "sha512-QaGjnHyDn2Y+mwYq0MsGKHXKaekHVLLj8nOtosN6BPmv04V1Gpvsahclr8QcZqxs+JIUGpNugpycK/7/huMNiw=="],
 
